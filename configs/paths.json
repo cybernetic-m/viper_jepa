@@ -1,0 +1,8 @@
+{
+    "checkpoints_dir": "./checkpoints",
+    "results_dir": "./results/policy",
+    "libero_datasets_dir": "./LIBERO/libero/datasets",
+    "resampled_data_dir": "./resampled_data",
+    "libero_dir": "./LIBERO",
+    "jepa_wms_dir": "./jepa-wms"
+}

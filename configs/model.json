@@ -1,0 +1,19 @@
+{
+    "num_frames": 2,
+    "action_chunk_size": 4,
+    "embed_dim": 768,
+    "vision_dim": 1408,
+    "language_dim": 768,
+    "action_dim": 7,
+    "joint_dim": 7,
+    "max_length": 77,
+    "frozen_backbone": true,
+    "aggregation_mode_actor": "CMA",
+    "aggregation_mode_refiner": "GAP",
+    "transformer_layers": 6,
+    "transformer_heads": 12,
+    "transformer_ff_dim": 3072,
+    "transformer_dropout": 0.1,
+    "mlp_hidden_dims": [512, 256, 128],
+    "mlp_dropout": 0.1
+}

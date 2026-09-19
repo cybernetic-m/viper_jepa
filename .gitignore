@@ -8,14 +8,14 @@ __pycache__/
 
 # Distribution / packaging
 .Python
-build/
+/build/
 develop-eggs/
-dist/
+/dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+/lib/
+/lib64/
 parts/
 sdist/
 var/
@@ -209,16 +209,20 @@ __marimo__/
 
 *.gif
 
-# To not push conda virtual environments to git
-myenv
-# To not push model checkpoints to git
-checkpoints 
-# To not push data
-data
-processed_data
-resampled_data
-# To ignore the results
-results
+# Conda virtual environments
+/myenv/
+# Model checkpoints downloaded from Hugging Face
+/checkpoints/
+# LIBERO datasets and their resampled/preprocessed derivatives
+/data/
+/processed_data/
+/resampled_data/
+# Training runs and evaluation reports
+/results/
 hf_token.txt
 
 *.mp4
+
+# Third-party repositories cloned into the project root
+/LIBERO/
+/jepa-wms/

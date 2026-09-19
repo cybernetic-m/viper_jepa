@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "viper-jepa"
+version = "0.1.0"
+description = "A Vision-Language-Action policy that refines its own actions through a V-JEPA 2 world model"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [{ name = "Massimo Romano" }]
+
+# Only what the code imports directly. Version floors are deliberately loose:
+# the exact, reproducible pins live in uv.lock, which is what `uv sync`
+# installs. Raising a floor here is a compatibility statement, not a pin.
+dependencies = [
+    # Core numerics and the model itself
+    "numpy>=1.26",
+    "torch>=2.6",            # 2.6 changed the torch.load default; see patches/
+    "transformers>=4.49",    # V-JEPA 2 (AutoVideoProcessor) and CLIP
+    "huggingface-hub>=0.30", # downloading the backbones
+
+    # Data pipeline
+    "h5py>=3.10",            # LIBERO's raw demonstration files
+    "opencv-python>=4.6",    # frame annotation and the cleaning review tool
+    "imageio[ffmpeg]>=2.30",  # GIF previews and MP4 rollout videos
+
+    # Metrics and figures
+    "pandas>=2.0",
+    "matplotlib>=3.8",
+    "tqdm>=4.66",
+]
+
+[project.urls]
+Repository = "https://github.com/cybernetic-m/viper_jepa"
+
+# Development tooling. PEP 735 group: installed by `uv sync`, excluded from the
+# published package, and never a runtime dependency.
+[dependency-groups]
+dev = [
+    "ruff>=0.6",
+    "pytest>=8.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+# Verbatim copy of an upstream LIBERO file; it must stay as LIBERO expects it.
+exclude = ["patches"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+ignore = ["B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

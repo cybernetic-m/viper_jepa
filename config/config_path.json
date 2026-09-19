@@ -1,6 +1,0 @@
-{
-    "checkpoints_path" : "./checkpoints",
-    "results_dir_path" : "./results/policy",
-    "datasets_dir" : "LIBERO/libero/datasets",
-    "resample_data_dir" : "resampled_data"
-}
