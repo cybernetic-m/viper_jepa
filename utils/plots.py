@@ -5,7 +5,7 @@ import matplotlib.gridspec as gridspec
 
 if __name__ == "__main__":
 
-    training_dir_path = "./results/results_alcor_9/2026_06_27__18_08"
+    training_dir_path = "./results/results_alcor_3/2026_06_16__16_38"
     metrics_path = os.path.join(training_dir_path, 'metrics.csv')
 
     df = pd.read_csv(metrics_path)
@@ -21,9 +21,12 @@ if __name__ == "__main__":
     c_lr = "#28b377"      # Verde (Learning Rate)
     c_pred = "#4a4a4a"    # Grigio scuro (Predictor)
 
+    # Verifica preliminare per capire se il Predictor è stato trainato
+    has_predictor = 'loss_predictor_train' in df.columns and 'loss_predictor_val' in df.columns
+
     # ==============================================================================
-    # IMMAGINE 1: LOSSES (Layout asimmetrico con GridSpec)
-    # Riga 1: Total Loss, Predictor Loss
+    # IMMAGINE 1: LOSSES (Layout asimmetrico e adattivo con GridSpec)
+    # Riga 1: Total Loss (centrata) se manca Predictor, altrimenti Total + Predictor
     # Riga 2: Actor, Refiner, Val Comparison
     # ==============================================================================
     fig1 = plt.figure(figsize=(18, 10))
@@ -31,17 +34,20 @@ if __name__ == "__main__":
     # Creiamo una griglia 2x6
     gs = gridspec.GridSpec(2, 6, figure=fig1)
 
-    # Assegniamo gli spazi: 
-    # Riga 1: 2 grafici da 3 colonne l'uno (centrati)
-    ax_total = fig1.add_subplot(gs[0, 0:3])
-    ax_pred = fig1.add_subplot(gs[0, 3:6])
+    # Assegnazione dinamica degli spazi per la Riga 1
+    if has_predictor:
+        ax_total = fig1.add_subplot(gs[0, 0:3])
+        ax_pred = fig1.add_subplot(gs[0, 3:6])
+    else:
+        # Se non c'è il predictor, centriamo la Total Loss (occupa 4 colonne, da 1 a 5)
+        ax_total = fig1.add_subplot(gs[0, 1:5])
     
     # Riga 2: 3 grafici da 2 colonne l'uno (distribuiti uniformemente)
     ax_actor = fig1.add_subplot(gs[1, 0:2])
     ax_ref = fig1.add_subplot(gs[1, 2:4])
     ax_val_comp = fig1.add_subplot(gs[1, 4:6])
 
-    # 1. Total Loss (Prima riga, sinistra)
+    # 1. Total Loss
     ax_total.plot(df['Epoch'], df['loss_train'], label='Train', linewidth=2, color=c_train)
     ax_total.plot(df['Epoch'], df['loss_val'], label='Validation', linewidth=2, color=c_val)
     ax_total.set_title('Total Loss', fontweight='bold')
@@ -50,8 +56,8 @@ if __name__ == "__main__":
     ax_total.grid(True, alpha=0.3)
     ax_total.legend()
 
-    # 2. Predictor Loss (Prima riga, destra)
-    if 'loss_predictor_train' in df.columns and 'loss_predictor_val' in df.columns:
+    # 2. Predictor Loss (Solo se presente)
+    if has_predictor:
         ax_pred.plot(df['Epoch'], df['loss_predictor_train'], label='Train', color=c_train)
         ax_pred.plot(df['Epoch'], df['loss_predictor_val'], label='Val', color=c_val)
         ax_pred.set_title('Predictor Loss', fontweight='bold')
@@ -59,10 +65,8 @@ if __name__ == "__main__":
         ax_pred.set_ylabel('Value')
         ax_pred.grid(True, alpha=0.3)
         ax_pred.legend()
-    else:
-        ax_pred.axis('off') # Se non ci sono i dati, lascia lo spazio vuoto in modo pulito
 
-    # 3. Actor Loss (Seconda riga, sinistra)
+    # 3. Actor Loss 
     ax_actor.plot(df['Epoch'], df['loss_actor_train'], label='Train', color=c_train)
     ax_actor.plot(df['Epoch'], df['loss_actor_val'], label='Val', color=c_val)
     ax_actor.set_title('Actor Loss', fontweight='bold')
@@ -71,7 +75,7 @@ if __name__ == "__main__":
     ax_actor.grid(True, alpha=0.3)
     ax_actor.legend()
 
-    # 4. Refiner Loss (Seconda riga, centro)
+    # 4. Refiner Loss 
     ax_ref.plot(df['Epoch'], df['loss_refiner_train'], label='Train', color=c_train)
     ax_ref.plot(df['Epoch'], df['loss_refiner_val'], label='Val', color=c_val)
     ax_ref.set_title('Refiner Loss', fontweight='bold')
@@ -80,7 +84,7 @@ if __name__ == "__main__":
     ax_ref.grid(True, alpha=0.3)
     ax_ref.legend()
 
-    # 5. Validation Loss Comparison (Seconda riga, destra)
+    # 5. Validation Loss Comparison 
     ax_val_comp.plot(df['Epoch'], df['loss_actor_val'], label='Actor Val', color=c_actor, linewidth=2.5)
     ax_val_comp.plot(df['Epoch'], df['loss_refiner_val'], label='Refiner Val', color=c_refiner, linewidth=2.5)
     ax_val_comp.set_title('Validation Loss Comparison', fontweight='bold')
