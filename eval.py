@@ -258,6 +258,15 @@ if __name__ == '__main__':
                                 episode_finished = True
                                 break
 
+                            '''
+                            if done or info.get("success", False):
+                                is_success = True
+                                break
+
+                        if is_success:
+                            break
+                            '''
+
                     pbar.close()
 
                     if is_success:

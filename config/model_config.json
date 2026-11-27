@@ -17,5 +17,6 @@
     "transformer_ff_dim": 3072,
     "transformer_dropout": 0.1,
     "mlp_hidden_dims": [512, 256, 128],
-    "mlp_dropout": 0.1
+    "mlp_dropout": 0.1,
+    "refiner_future_source": "learnable"
 }

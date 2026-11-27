@@ -63,6 +63,7 @@ if __name__ == '__main__':
     TRANSFORMER_DROPOUT = model_config['transformer_dropout']
     MLP_HIDDEN_DIMS = model_config['mlp_hidden_dims']
     MLP_DROPOUT = model_config['mlp_dropout']
+    REFINER_FUTURE_SOURCE = model_config['refiner_future_source']
 
     print("="*40)
     print(f"✅ Training config created!")
@@ -119,6 +120,7 @@ if __name__ == '__main__':
         frozen_backbone = FROZEN_BACKBONE,
         aggregation_mode_actor = AGGREGATION_MODE_ACTOR,
         aggregation_mode_refiner = AGGREGATION_MODE_REFINER,
+        refiner_future_source=REFINER_FUTURE_SOURCE,
         device=device,
     ).to(device)
 

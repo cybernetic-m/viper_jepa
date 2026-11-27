@@ -27,6 +27,7 @@ class ViperJEPA(nn.Module):
                  frozen_backbone = True,
                  aggregation_mode_actor = "CMA",
                  aggregation_mode_refiner = "MAX",
+                 refiner_future_source = "predictor",
                  device="cuda"):
         super(ViperJEPA, self).__init__()
 
@@ -38,7 +39,6 @@ class ViperJEPA(nn.Module):
         self.frozen_backbone = frozen_backbone
         self.joint_dim = joint_dim
         self.embed_dim = embed_dim
-        self.policy = 'transformer'
         self.transformer_layers = transformer_layers
         self.transformer_heads = transformer_heads
         self.transformer_ff_dim = transformer_ff_dim
@@ -48,6 +48,7 @@ class ViperJEPA(nn.Module):
         self.action_chunk_size = action_chunk_size
         self.aggregation_mode_actor = aggregation_mode_actor
         self.aggregation_mode_refiner = aggregation_mode_refiner
+        self.refiner_future_source = refiner_future_source
 
 
         self.vision_backbone = VJEPAEncoder(model_path=vjepa_encoder_path, frozen=frozen_backbone, device=device)
@@ -60,7 +61,11 @@ class ViperJEPA(nn.Module):
         self.vision_proj = nn.Linear(vision_dim, embed_dim)
 
         self.action_token = nn.Parameter(torch.randn(1, self.action_chunk_size, embed_dim))
-        
+
+        if self.refiner_future_source == "learnable":
+            self.learnable_future_token = nn.Parameter(torch.randn(1, 1, embed_dim))     
+        else:
+            self.learnable_future_token = None
         
         self.actor = nn.TransformerDecoder(
             nn.TransformerDecoderLayer(
@@ -163,18 +168,21 @@ class ViperJEPA(nn.Module):
         actor_action_for_predictor = actor_action[:, 0:1, :]
         z_pred, _, _ = self.predictor(z_obs[:,-256:,:], actor_action_for_predictor)
         z_pred_proj = self.vision_proj(z_pred)
-        
-        if self.aggregation_mode_refiner == "CMA":
-            # CROSS-MODAL ATTENTION 
-            attn_logits_pred = torch.bmm(z_pred_proj, z_text_proj.transpose(1, 2)) 
-            attn_weights_pred = torch.softmax(attn_logits_pred, dim=1)
-            z_pred_context = torch.sum(z_pred_proj * attn_weights_pred, dim=1, keepdim=True) 
-        elif self.aggregation_mode_refiner == "GAP":
-            # GLOBAL AVERAGE POOLING
-            z_pred_context = torch.mean(z_pred_proj, dim=1, keepdim=True)
-        elif self.aggregation_mode_refiner == "MAX":
-            # GLOBAL MAX POOLING
-            z_pred_context = torch.max(z_pred_proj, dim=1, keepdim=True)[0]
+
+        if self.refiner_future_source == "learnable":
+            z_pred_context = self.learnable_future_token.expand(B,-1,-1)
+        else:
+            if self.aggregation_mode_refiner == "CMA":
+                # CROSS-MODAL ATTENTION 
+                attn_logits_pred = torch.bmm(z_pred_proj, z_text_proj.transpose(1, 2)) 
+                attn_weights_pred = torch.softmax(attn_logits_pred, dim=1)
+                z_pred_context = torch.sum(z_pred_proj * attn_weights_pred, dim=1, keepdim=True) 
+            elif self.aggregation_mode_refiner == "GAP":
+                # GLOBAL AVERAGE POOLING
+                z_pred_context = torch.mean(z_pred_proj, dim=1, keepdim=True)
+            elif self.aggregation_mode_refiner == "MAX":
+                # GLOBAL MAX POOLING
+                z_pred_context = torch.max(z_pred_proj, dim=1, keepdim=True)[0]
         
         # REFINER
         refiner_context = torch.cat([actor_context, z_pred_context], dim=1)
