@@ -16,7 +16,7 @@ import imageio
 import torch
 from collections import deque
 import random
-from model.TransformerActionJEPA6 import TransformerActionJEPA
+from model.viper_jepa import ViperJEPA
 from tqdm import tqdm
 import cv2
 import json
@@ -25,7 +25,7 @@ if __name__ == '__main__':
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using the device: {device}")
 
-    policy_dir_path = './results/results_cnr_9/2026_07_01__17_47'
+    policy_dir_path = './results/result_23_11/2026_11_23__10_51'
 
 
     RENDER_CAMERA = "agentview" 
@@ -72,7 +72,7 @@ if __name__ == '__main__':
     model = torch.load(model_path, map_location='cpu')
     checkpoint = model['model_state_dict']
 
-    model = TransformerActionJEPA(
+    model = ViperJEPA(
         vjepa_encoder_path=vjepa_path,
         vjepa_predictor_path=predictor_path,
         clip_model_path=clip_path,
@@ -191,51 +191,72 @@ if __name__ == '__main__':
                     env_frame = np.flip(obs['agentview_image'], axis=0).copy()
                     frame_buffer.append(env_frame)
 
-                model.use_backbone = True
                 
                 with torch.no_grad():
                     max_steps = 250
                     step = 0
+
                     is_success = False
-                    
-                    pbar = tqdm(total=max_steps, desc=f"Ep {ep+1}/{total_episodes_per_task} [{policy_type.upper()}]", leave=False)
-                    
-                    while step < max_steps:
-                        
-                        joint_input = torch.tensor(obs['robot0_joint_pos']).unsqueeze(0).float().to(device)
+                    episode_finished = False
+
+                    pbar = tqdm(
+                        total=max_steps,
+                        desc=f"Ep {ep+1}/{total_episodes_per_task} [{policy_type.upper()}]",
+                        leave=False
+                    )
+
+                    while step < max_steps and not episode_finished:
+
+                        joint_input = torch.tensor(
+                            obs['robot0_joint_pos']
+                        ).unsqueeze(0).float().to(device)
+
                         vision_tensor = np.stack(list(frame_buffer), axis=0)
-                        vision_input = torch.from_numpy(vision_tensor).byte().unsqueeze(0).to(device)
-                        
-                        actor_action, refiner_action, _ = model(text_input, vision_input, joint_input)
-                        
+
+                        vision_input = torch.from_numpy(
+                            vision_tensor
+                        ).byte().unsqueeze(0).to(device)
+
+                        actor_action, refiner_action, _ = model(
+                            text_input,
+                            vision_input,
+                            joint_input
+                        )
+
                         if policy_type == "actor":
                             chunk_actions = actor_action[0].cpu().numpy()
                         else:
                             chunk_actions = refiner_action[0].cpu().numpy()
-                        
-                        chunk_size = chunk_actions.shape[0]
-                        
-                        for j in range(chunk_size):
+
+                        for vla_action in chunk_actions:
+
                             if step >= max_steps:
                                 break
-                
-                            vla_action = chunk_actions[j]
+
                             next_obs, reward, done, info = env.step(vla_action)
 
-                            next_frame = np.flip(next_obs['agentview_image'], axis=0).copy()
+                            next_frame = np.flip(
+                                next_obs['agentview_image'],
+                                axis=0
+                            ).copy()
+
                             video_frames.append(next_frame)
                             frame_buffer.append(next_frame)
-                                
+
                             obs = next_obs
                             step += 1
                             pbar.update(1)
 
-                            if done or info.get("success", False):
+                            
+                            if env.check_success():
                                 is_success = True
+                                episode_finished = True
                                 break
-                        
-                        if is_success:
-                            break
+
+                            
+                            if done:
+                                episode_finished = True
+                                break
 
                     pbar.close()
 

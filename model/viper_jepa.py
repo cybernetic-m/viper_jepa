@@ -6,7 +6,7 @@ from model.modules.VJEPAEncoder import VJEPAEncoder
 from model.modules.MLP import MLP
 #from src.models.utils.modules import build_action_block_causal_attention_mask
 
-class TransformerActionJEPA(nn.Module):
+class ViperJEPA(nn.Module):
     def __init__(self, 
                  vjepa_encoder_path, 
                  vjepa_predictor_path,
@@ -25,9 +25,10 @@ class TransformerActionJEPA(nn.Module):
                  mlp_hidden_dims = [512, 256, 128],
                  mlp_dropout = 0.1,
                  frozen_backbone = True,
-                 finetuned_pred = False,
+                 aggregation_mode_actor = "CMA",
+                 aggregation_mode_refiner = "MAX",
                  device="cuda"):
-        super(TransformerActionJEPA, self).__init__()
+        super(ViperJEPA, self).__init__()
 
         self.device = device
         self.vision_dim = vision_dim
@@ -38,7 +39,6 @@ class TransformerActionJEPA(nn.Module):
         self.joint_dim = joint_dim
         self.embed_dim = embed_dim
         self.policy = 'transformer'
-        self.finetuned_pred = finetuned_pred
         self.transformer_layers = transformer_layers
         self.transformer_heads = transformer_heads
         self.transformer_ff_dim = transformer_ff_dim
@@ -46,18 +46,21 @@ class TransformerActionJEPA(nn.Module):
         self.mlp_hidden_dims = mlp_hidden_dims
         self.mlp_dropout = mlp_dropout
         self.action_chunk_size = action_chunk_size
+        self.aggregation_mode_actor = aggregation_mode_actor
+        self.aggregation_mode_refiner = aggregation_mode_refiner
 
 
         self.vision_backbone = VJEPAEncoder(model_path=vjepa_encoder_path, frozen=frozen_backbone, device=device)
         self.language_backbone = CLIPEncoder(model_path=clip_model_path, frozen=frozen_backbone, device=device)
         
-        self.predictor = PredictorAC(model_path=vjepa_predictor_path, num_frames=self.num_frames, frozen=False, device=device, finetuned_pred = False)
+        self.predictor = PredictorAC(model_path=vjepa_predictor_path, num_frames=self.num_frames, frozen=False, device=device)
   
         self.joint_proj = nn.Linear(joint_dim, embed_dim)
         self.language_proj = nn.Linear(language_dim, embed_dim)
         self.vision_proj = nn.Linear(vision_dim, embed_dim)
 
         self.action_token = nn.Parameter(torch.randn(1, self.action_chunk_size, embed_dim))
+        
         
         self.actor = nn.TransformerDecoder(
             nn.TransformerDecoderLayer(
@@ -138,27 +141,43 @@ class TransformerActionJEPA(nn.Module):
         # batching the action token
         action_token = self.action_token.expand(B, -1, -1)
 
-        # ATTENTION TEXT*PATCHES
-        attn_logits = torch.bmm(z_obs_proj, z_text_proj.transpose(1, 2)) 
-        attn_weights = torch.softmax(attn_logits, dim=1)
-        z_obs_attention = torch.sum(z_obs_proj * attn_weights, dim=1, keepdim=True) 
+        if self.aggregation_mode_actor == "CMA":
+            # ATTENTION TEXT*PATCHES
+            attn_logits = torch.bmm(z_obs_proj, z_text_proj.transpose(1, 2)) 
+            attn_weights = torch.softmax(attn_logits, dim=1)
+            z_obs_context = torch.sum(z_obs_proj * attn_weights, dim=1, keepdim=True) 
+        elif self.aggregation_mode_actor == "GAP":
+            # GLOBAL AVERAGE POOLING
+            z_obs_context = torch.mean(z_obs_proj, dim=1, keepdim=True)
+        elif self.aggregation_mode_actor == "MAX":
+            # GLOBAL MAX POOLING
+            z_obs_context = torch.max(z_obs_proj, dim=1, keepdim=True)[0]
 
         # ACTOR 
-        actor_context = torch.cat([z_obs_attention, z_text_proj, z_joint_proj], dim=1)
+        actor_context = torch.cat([z_obs_context, z_text_proj, z_joint_proj], dim=1)
         latent_actor_action = self.actor(action_token, actor_context)
         actor_action = self.actor_head(latent_actor_action.view(B*self.action_chunk_size, -1))
         actor_action = actor_action.view(B, self.action_chunk_size, self.action_dim)
 
-        target_frames = self.num_frames // 2
-        actor_action_for_predictor = actor_action[:, :target_frames, :]
-       
         # PREDICTOR
-        z_pred, _, _ = self.predictor(z_obs, actor_action_for_predictor)
+        actor_action_for_predictor = actor_action[:, 0:1, :]
+        z_pred, _, _ = self.predictor(z_obs[:,-256:,:], actor_action_for_predictor)
         z_pred_proj = self.vision_proj(z_pred)
-        z_pred_context = torch.mean(z_pred_proj, dim=1, keepdim=True)
+        
+        if self.aggregation_mode_refiner == "CMA":
+            # CROSS-MODAL ATTENTION 
+            attn_logits_pred = torch.bmm(z_pred_proj, z_text_proj.transpose(1, 2)) 
+            attn_weights_pred = torch.softmax(attn_logits_pred, dim=1)
+            z_pred_context = torch.sum(z_pred_proj * attn_weights_pred, dim=1, keepdim=True) 
+        elif self.aggregation_mode_refiner == "GAP":
+            # GLOBAL AVERAGE POOLING
+            z_pred_context = torch.mean(z_pred_proj, dim=1, keepdim=True)
+        elif self.aggregation_mode_refiner == "MAX":
+            # GLOBAL MAX POOLING
+            z_pred_context = torch.max(z_pred_proj, dim=1, keepdim=True)[0]
         
         # REFINER
-        refiner_context = torch.cat([z_obs_attention, z_pred_context, z_text_proj, z_joint_proj], dim=1)
+        refiner_context = torch.cat([actor_context, z_pred_context], dim=1)
         latent_refiner_action = self.refiner(action_token, refiner_context)
         refiner_action = self.refiner_head(latent_refiner_action.view(B*self.action_chunk_size, -1))
         refiner_action = refiner_action.view(B, self.action_chunk_size, self.action_dim)

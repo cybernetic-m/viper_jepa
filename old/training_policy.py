@@ -1,8 +1,8 @@
 import os
 import random
 import json
-from Dataset.PolicyDataset import PolicyDataset
-from model.MLPActionJEPA import MLPActionJEPA
+from old.PolicyDataset_old import PolicyDataset
+from old.MLPActionJEPA import MLPActionJEPA
 from old.TransformerActionJEPA import TransformerActionJEPA
 from old.train import train_policy
 import torch

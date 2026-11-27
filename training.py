@@ -1,9 +1,9 @@
 import os
 import random
 import json
-from Dataset.PolicyDataset3 import PolicyDataset
-from model.TransformerActionJEPA5 import TransformerActionJEPA
-from training.train3 import train_policy
+from Dataset.PolicyDataset import PolicyDataset
+from model.viper_jepa import ViperJEPA
+from training.train import train_policy
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, random_split
@@ -51,6 +51,8 @@ if __name__ == '__main__':
     # Model Hyperparameters
     MAX_LENGTH = model_config['max_length'] # it is the resulting tokens length after CLIP text encoder
     POLICY = model_config['policy'] # it can be "mlp" or "transformer"
+    AGGREGATION_MODE_ACTOR = model_config['aggregation_mode_actor']
+    AGGREGATION_MODE_REFINER = model_config['aggregation_mode_refiner']
     NUM_FRAMES = model_config['num_frames']
     ACTION_CHUNK_SIZE = model_config['action_chunk_size']
     EMBED_DIM = model_config['embed_dim']
@@ -101,7 +103,7 @@ if __name__ == '__main__':
     predictor_path = os.path.join(checkpoints_path,"facebook/jepa-wms/vjepa2_ac_droid.pth.tar/vjepa2_ac_droid.pth.tar")
     clip_path = os.path.join(checkpoints_path,"openai/clip-vit-large-patch14")
 
-    model = TransformerActionJEPA(
+    model = ViperJEPA(
         vjepa_encoder_path=vjepa_path,
         vjepa_predictor_path=predictor_path,
         clip_model_path=clip_path,
@@ -115,6 +117,8 @@ if __name__ == '__main__':
         mlp_hidden_dims = MLP_HIDDEN_DIMS,
         mlp_dropout = MLP_DROPOUT,
         frozen_backbone = FROZEN_BACKBONE,
+        aggregation_mode_actor = AGGREGATION_MODE_ACTOR,
+        aggregation_mode_refiner = AGGREGATION_MODE_REFINER,
         device=device,
     ).to(device)
 

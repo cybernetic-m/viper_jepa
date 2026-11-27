@@ -2,8 +2,8 @@ import os
 import random
 import json
 from Dataset.PolicyDataset import PolicyDataset
-from model.TransformerActionJEPA import TransformerActionJEPA
-from training.train import train_policy
+from model.TransformerActionJEPA5 import TransformerActionJEPA
+from training.train3 import train_policy
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, random_split
@@ -49,10 +49,10 @@ if __name__ == '__main__':
     PREFETCH_FACTOR = training_config['prefetch_factor']
 
     # Model Hyperparameters
-    FINETUNED_PRED = model_config['finetuned_pred']
     MAX_LENGTH = model_config['max_length'] # it is the resulting tokens length after CLIP text encoder
     POLICY = model_config['policy'] # it can be "mlp" or "transformer"
     NUM_FRAMES = model_config['num_frames']
+    ACTION_CHUNK_SIZE = model_config['action_chunk_size']
     EMBED_DIM = model_config['embed_dim']
     FROZEN_BACKBONE = model_config['frozen_backbone']
     TRANSFORMER_LAYERS = model_config['transformer_layers']
@@ -65,11 +65,11 @@ if __name__ == '__main__':
     print("="*40)
     print(f"✅ Training config created!")
     print(f"Num Frames: {NUM_FRAMES}")
+    print(f"Action Chunk Size: {ACTION_CHUNK_SIZE}")
     print(f"Epochs: {NUM_EPOCHS} | Batch Size: {BATCH_SIZE}")
     print(f"LR: {LEARNING_RATE} ")
     print(f"Dataset: {DATASETS}")
     print(f"Tasks: {TASK_IDS}")
-    print(f"Fine Tuned predictor: {FINETUNED_PRED}")
     print(f"Max Length: {MAX_LENGTH}")
     print(f"Policy type: {POLICY}")
     print(f"Mixed Precision: {MIXED_PRECISION}")
@@ -78,6 +78,7 @@ if __name__ == '__main__':
     dataset = PolicyDataset(datasets=DATASETS,
                         task_ids = TASK_IDS,
                         num_frames=NUM_FRAMES,
+                        action_chunk_size=ACTION_CHUNK_SIZE,
                         full_load_ram=True
                         )
     print("Finish Loading Dataset...")
@@ -94,12 +95,10 @@ if __name__ == '__main__':
     print(f"Total dataset size (windows): {len(dataset)}, Train Size (windows): {len(train_dataset)}, Validation Size (windows): {len(val_dataset)}, Test Size (windows): {len(test_dataset)}")
 
     checkpoints_path = "./checkpoints"
+    
     # Path for all the models
     vjepa_path = os.path.join(checkpoints_path,"facebook/vjepa2-vitg-fpc64-256")
-    if FINETUNED_PRED:
-        predictor_path = 'results/predictor/2026_05_15__14_49/best_model.pth'
-    else:
-        predictor_path = os.path.join(checkpoints_path,"facebook/jepa-wms/vjepa2_ac_droid.pth.tar/vjepa2_ac_droid.pth.tar")
+    predictor_path = os.path.join(checkpoints_path,"facebook/jepa-wms/vjepa2_ac_droid.pth.tar/vjepa2_ac_droid.pth.tar")
     clip_path = os.path.join(checkpoints_path,"openai/clip-vit-large-patch14")
 
     model = TransformerActionJEPA(
@@ -107,6 +106,7 @@ if __name__ == '__main__':
         vjepa_predictor_path=predictor_path,
         clip_model_path=clip_path,
         num_frames=NUM_FRAMES,
+        action_chunk_size=ACTION_CHUNK_SIZE,   
         embed_dim = EMBED_DIM,
         transformer_layers = TRANSFORMER_LAYERS,
         transformer_heads = TRANSFORMER_HEADS,
@@ -115,7 +115,6 @@ if __name__ == '__main__':
         mlp_hidden_dims = MLP_HIDDEN_DIMS,
         mlp_dropout = MLP_DROPOUT,
         frozen_backbone = FROZEN_BACKBONE,
-        finetuned_pred = FINETUNED_PRED,
         device=device,
     ).to(device)
 
@@ -126,7 +125,7 @@ if __name__ == '__main__':
     os.makedirs(results_dir_path, exist_ok=True)
 
     # Definition of the Categorical Cross Entropy Loss
-    loss_fn = nn.MSELoss()
+    loss_fn = nn.L1Loss()
     # Definition of the optimizer
     optimizer = torch.optim.AdamW(model.parameters(), lr = LEARNING_RATE)
 
