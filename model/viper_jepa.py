@@ -49,7 +49,7 @@ class ViperJEPA(nn.Module):
         self.aggregation_mode_actor = aggregation_mode_actor
         self.aggregation_mode_refiner = aggregation_mode_refiner
         self.refiner_future_source = refiner_future_source
-        self.model.policy == 'transformer'
+        self.policy == 'transformer'
 
 
         self.vision_backbone = VJEPAEncoder(model_path=vjepa_encoder_path, frozen=frozen_backbone, device=device)
