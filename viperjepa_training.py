@@ -76,6 +76,7 @@ if __name__ == '__main__':
     print(f"Max Length: {MAX_LENGTH}")
     print(f"Policy type: {POLICY}")
     print(f"Mixed Precision: {MIXED_PRECISION}")
+    print(f"Refiner Future Source: {REFINER_FUTURE_SOURCE}")
     print("="*40)
 
     dataset = PolicyDataset(datasets=DATASETS,
