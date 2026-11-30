@@ -2,8 +2,11 @@ import torch
 import glob
 import os
 import numpy as np
-from torch.utils.data import Dataset
+from torch.utils.data import Dataset, Subset
 from tqdm import tqdm
+from collections import defaultdict
+from pathlib import Path
+import random
 
 class PolicyDataset(Dataset):
     def __init__(self, datasets, task_ids, num_frames, action_chunk_size, full_load_ram = False):
@@ -116,3 +119,68 @@ class PolicyDataset(Dataset):
             'vision_target': vision_target
         }
 
+    def split(self, train_ratio=0.7, test_ratio=0.2, val_ratio=0.1, seed=42):
+        # Instantiate a dictionary to store the demos 
+        # for each task in which the key is the task_id and the value 
+        # is a list of demo indices for that task
+        demos_by_task = defaultdict(list) 
+
+        for demo_idx, demo_path in enumerate(self.file_paths):
+            path = Path(demo_path) # The path is something like "./resampled_data/libero_goal/task_0_demo_0.pt"
+            task_id = int(path.parent.parent.name) # Ex. 0, 1, ..., 9 
+            suite_name = path.parent.parent.parent.name # Ex. libero_10, libero_goal, ...
+            demos_by_task[(suite_name, task_id)].append(demo_idx) # We obtain something like demos_by_task = {('libero_10', 0): [0, 1, 2], ('libero_10', 1): [3, 4, 5], ...}
+
+        rng = random.Random(seed) # Initialize the random number generator with the provided seed for reproducibility
+
+        train_demo_ids = set()
+        val_demo_ids = set()
+        test_demo_ids = set()
+
+        # task_key is a tuple (suite_name, task_id) and demo_ids is a list of indices for that task
+        for task_key, demo_ids in demos_by_task.items():
+            shuffled_demo_ids = demo_ids.copy() # Create a copy of the demo_ids list to shuffle without affecting the original
+            rng.shuffle(shuffled_demo_ids) # Shuffle the demo indices for this task
+
+            # Compute the number of demos for each split based on the provided ratios
+            n = len(shuffled_demo_ids)
+            n_train = min(max(1, int(n * train_ratio)), n - 2)
+            n_val = min(max(1, int(n * val_ratio)), n - n_train - 1)
+            n_test = n - n_train - n_val
+
+            # Assign the shuffled demo indices to the respective splits
+            train_demo_ids.update(shuffled_demo_ids[:n_train])
+            val_demo_ids.update(shuffled_demo_ids[n_train:n_train + n_val])
+            test_demo_ids.update(shuffled_demo_ids[n_train + n_val:])
+
+        # Create lists of indices for train, test and validation windows 
+        train_indices = []
+        val_indices = []
+        test_indices = []
+
+        # window_indices is of the form [(demo_idx, start_idx), ...] where demo_idx is the index of the demo in self.file_paths and start_idx is the starting index of the window in that demo
+        # we iterate over self.window_indices = [
+        # (0, 0),  # window_idx 0
+        # (0, 1),  # window_idx 1
+        # (0, 2),  # window_idx 2
+
+        #(1, 0),  # window_idx 3
+        #(1, 1),  # window_idx 4
+
+        for window_idx, (demo_idx, _) in enumerate(self.window_indices):
+            if demo_idx in train_demo_ids:
+                train_indices.append(window_idx)
+            elif demo_idx in val_demo_ids:
+                val_indices.append(window_idx)
+            elif demo_idx in test_demo_ids:
+                test_indices.append(window_idx)
+
+        train_subset = Subset(self, train_indices)
+        val_subset = Subset(self, val_indices)
+        test_subset = Subset(self, test_indices)
+
+        print(f"TRAIN: {len(train_demo_ids)} demos, {len(train_subset)} windows")
+        print(f"TEST:  {len(test_demo_ids)} demos, {len(test_subset)} windows")
+        print(f"VAL:   {len(val_demo_ids)} demos, {len(val_subset)} windows")
+
+        return train_subset, val_subset, test_subset
