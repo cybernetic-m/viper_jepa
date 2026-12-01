@@ -1,7 +1,7 @@
 {
     "policy": "transformer",
-    "aggregation_mode_actor": "FULL",
-    "aggregation_mode_refiner": "FULL",
+    "aggregation_mode_actor": "CMA",
+    "aggregation_mode_refiner": "GAP",
     "num_frames": 2,
     "action_chunk_size": 4,
     "max_length": 77,
@@ -12,7 +12,7 @@
     "embed_dim": 768,
     "frozen_backbone": true,
     "finetuned_pred": false,
-    "transformer_layers": 24,
+    "transformer_layers": 6,
     "transformer_heads": 12,
     "transformer_ff_dim": 3072,
     "transformer_dropout": 0.1,
