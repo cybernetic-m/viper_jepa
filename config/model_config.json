@@ -12,7 +12,7 @@
     "embed_dim": 768,
     "frozen_backbone": true,
     "finetuned_pred": false,
-    "transformer_layers": 12,
+    "transformer_layers": 24,
     "transformer_heads": 12,
     "transformer_ff_dim": 3072,
     "transformer_dropout": 0.1,
