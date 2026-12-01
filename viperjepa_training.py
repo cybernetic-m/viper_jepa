@@ -131,7 +131,7 @@ if __name__ == '__main__':
 
     model.print_model_info()
 
-    '''
+    
     # Name of the directory for the results
     results_dir_path = "./results/policy"
     os.makedirs(results_dir_path, exist_ok=True)
@@ -181,7 +181,7 @@ if __name__ == '__main__':
         results_dir_path=results_dir_path,
     )
     
-'''
+
 
 
 
