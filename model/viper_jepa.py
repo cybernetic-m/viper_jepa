@@ -198,6 +198,8 @@ class ViperJEPA(nn.Module):
         print(f"VISION BACKBONE: {self.vision_backbone.__class__.__name__}\n{self.vision_backbone}")
         print(f"LANGUAGE BACKBONE {self.language_backbone.__class__.__name__}\n{self.language_backbone}")
         print(f"LEARNABLE ACTION TOKEN:\n{self.action_token.shape}")
+        if self.learnable_future_token is not None:
+            print(f"LEARNABLE FUTURE TOKEN:\n{self.learnable_future_token.shape}")
         print(f"PREDICTOR LAYERS:\n{self.predictor.__class__.__name__}\n{self.predictor}")
         print(f"LANGUAGE PROJECTOR LAYERS:\n{self.language_proj}")
         print(f"VISION PROJECTOR LAYERS:\n{self.vision_proj}")
@@ -206,3 +208,63 @@ class ViperJEPA(nn.Module):
         print(f"REFINER LAYERS:\n{self.refiner}")
         print(f"ACTOR HEAD LAYERS:\n{self.actor_head}")
         print(f"REFINER HEAD LAYERS:\n{self.refiner_head}")
+
+        # Dictionary containing all model components
+        components = {
+            "Vision Backbone (V-JEPA2)": self.vision_backbone,
+            "Language Backbone (CLIP)": self.language_backbone,
+            "Predictor (V-JEPA2-AC)": self.predictor,
+            "Actor": self.actor,
+            "Refiner": self.refiner,
+            "Actor Head": self.actor_head,
+            "Refiner Head": self.refiner_head,
+            "Vision Projector": self.vision_proj,
+            "Language Projector": self.language_proj,
+            "Joint Projector": self.joint_proj,
+            "Action Token": self.action_token,
+            "Learnable Future Token": self.learnable_future_token,
+        }
+
+        print("\n========== PARAMETERS BY COMPONENT ==========")
+
+        for name, component in components.items():
+
+            # Skip components that are not enabled
+            if component is None:
+                continue
+
+            # nn.Parameter represents a single parameter tensor,
+            # while nn.Module contains multiple parameters.
+            if isinstance(component, nn.Parameter):
+                params = [component]
+            else:
+                params = list(component.parameters())
+
+            total = sum(p.numel() for p in params)
+
+            trainable = sum(
+                p.numel() for p in params if p.requires_grad
+            )
+
+            frozen = total - trainable
+
+            print(
+                f"{name:<30} "
+                f"Total: {total / 1e6:>8.2f}M | "
+                f"Trainable: {trainable / 1e6:>8.2f}M | "
+                f"Frozen: {frozen / 1e6:>8.2f}M"
+            )
+
+        # Total parameters of the entire model
+        total_params = sum(p.numel() for p in self.parameters())
+
+        trainable_params = sum(
+            p.numel() for p in self.parameters()
+            if p.requires_grad
+        )
+
+        print("\n========== TOTAL MODEL PARAMETERS ==========")
+        print(f"Total:     {total_params:,} ({total_params / 1e6:.2f}M)")
+        print(f"Trainable: {trainable_params:,} ({trainable_params / 1e6:.2f}M)")
+        print(f"Frozen:    {total_params - trainable_params:,} "
+              f"({(total_params - trainable_params) / 1e6:.2f}M)")
