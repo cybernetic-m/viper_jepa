@@ -147,7 +147,9 @@ class ViperJEPA(nn.Module):
         # batching the action token
         action_token = self.action_token.expand(B, -1, -1)
 
-        if self.aggregation_mode_actor == "CMA":
+        if self.aggregation_mode_actor == "FULL":
+            z_obs_context = z_obs_proj
+        elif self.aggregation_mode_actor == "CMA":
             # ATTENTION TEXT*PATCHES
             attn_logits = torch.bmm(z_obs_proj, z_text_proj.transpose(1, 2)) 
             attn_weights = torch.softmax(attn_logits, dim=1)
@@ -173,7 +175,9 @@ class ViperJEPA(nn.Module):
         if self.refiner_future_source == "learnable":
             z_pred_context = self.learnable_future_token.expand(B,-1,-1)
         else:
-            if self.aggregation_mode_refiner == "CMA":
+            if self.aggregation_mode_refiner == "FULL":
+                z_pred_context = z_pred_proj
+            elif self.aggregation_mode_refiner == "CMA":
                 # CROSS-MODAL ATTENTION 
                 attn_logits_pred = torch.bmm(z_pred_proj, z_text_proj.transpose(1, 2)) 
                 attn_weights_pred = torch.softmax(attn_logits_pred, dim=1)
