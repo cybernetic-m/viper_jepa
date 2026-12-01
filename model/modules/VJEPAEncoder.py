@@ -20,16 +20,17 @@ class VJEPAEncoder(nn.Module):
             self.vision_processor = AutoVideoProcessor.from_pretrained(model_path, local_files_only=True) # Load the processor
         else:
             raise FileNotFoundError(f"V-JEPA model not found in {model_path}. Run 'python download_models.py' to download it!")
-        
-        # Freeze the V-JEPA 2 image encoder parameters 
-        if frozen:
-            for param in self.vision_encoder.parameters():
-                param.requires_grad = False
-            self.vision_encoder.eval() # Put the encoder in evaluation mode
+
+        # Freeze the entire V-JEPA2 model
+        if self.frozen:
+            self.model.requires_grad_(False)
+            self.model.eval()
         else:
-            for param in self.vision_encoder.parameters():
-                param.requires_grad = True
-            self.vision_encoder.train() # Put the encoder in train mode
+            # Keep the unused internal predictor frozen
+            self.model.requires_grad_(False)
+            self.vision_encoder.requires_grad_(True)
+            self.vision_encoder.train()
+
             
     def preprocess_frames(self, video_frames, device = None):
         target_device = device if device is not None else self.device

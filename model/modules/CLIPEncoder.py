@@ -22,15 +22,15 @@ class CLIPEncoder(nn.Module):
         else:
             raise FileNotFoundError(f"CLIP model not found in {model_path}. Run 'python download_models.py' to download it!")
 
-        # Freeze the CLIP text encoder parameters 
-        if self.frozen:
-            for param in self.language_encoder.parameters():
-                param.requires_grad = False
-            self.language_encoder.eval()
+        # Freeze the parameters 
+        if frozen:
+            self.clip_model.requires_grad_(False)
+            self.clip_model.eval()
         else:
-            for param in self.language_encoder.parameters():
-                param.requires_grad = True
-            self.language_encoder.train()
+            # Keep the unused vision branch frozen
+            self.clip_model.requires_grad_(False)
+            self.language_encoder.requires_grad_(True)
+            self.vision_encoder.train() # Put the encoder in train mode
 
     def tokenization(self, text):
         text_tokens = self.tokenizer(text, padding='max_length', truncation=True, max_length = self.max_length, return_tensors="pt").to(self.device)
