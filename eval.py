@@ -16,7 +16,7 @@ import imageio
 import torch
 from collections import deque
 import random
-from model.viper_jepa import ViperJEPA
+from model.viperJEPA import ViperJEPA
 from tqdm import tqdm
 import cv2
 import json

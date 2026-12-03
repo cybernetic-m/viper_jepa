@@ -2,7 +2,7 @@ import os
 import random
 import json
 from Dataset.PolicyDataset import PolicyDataset
-from model.viper_jepa import ViperJEPA
+from model.ViperJEPA import ViperJEPA
 from training.train import train_policy
 import torch
 import torch.nn as nn
