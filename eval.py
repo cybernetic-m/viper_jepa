@@ -25,7 +25,7 @@ if __name__ == '__main__':
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using the device: {device}")
 
-    policy_dir_path = './results/result_23_11/2026_11_23__10_51'
+    policy_dir_path = './results/results_cnr_new_01/2026_11_27__18_45'
 
 
     RENDER_CAMERA = "agentview" 
@@ -54,6 +54,7 @@ if __name__ == '__main__':
     FROZEN_BACKBONE    = config['model']['frozen_backbone']
     AGGREGATION_MODE_ACTOR = config['model']['aggregation_mode_actor']
     AGGREGATION_MODE_REFINER = config['model']['aggregation_mode_refiner']
+    REFINER_FUTURE_SOURCE = config["model"]["refiner_future_source"]
 
     print(f" Camera initialized on: {RENDER_CAMERA}")
     print(f" Task suite: {DATASETS}")
@@ -61,6 +62,7 @@ if __name__ == '__main__':
     print(f"Action Chunk Size: {ACTION_CHUNK_SIZE}")
     print(f"Aggregation Mode Actor: {AGGREGATION_MODE_ACTOR}")
     print(f"Aggregation Mode Refiner: {AGGREGATION_MODE_REFINER}")
+    print(f"Refiner Future Source: {REFINER_FUTURE_SOURCE}")
 
     # Path of the models V-JEPA 2 Encoder, CLIP Encoder and V-JEPA 2 AC Predictor
     vjepa_path = os.path.join(checkpoints_path,"facebook/vjepa2-vitg-fpc64-256")
@@ -88,6 +90,7 @@ if __name__ == '__main__':
         frozen_backbone = FROZEN_BACKBONE,
         aggregation_mode_actor = AGGREGATION_MODE_ACTOR,
         aggregation_mode_refiner= AGGREGATION_MODE_REFINER,
+        refiner_future_source=REFINER_FUTURE_SOURCE,
         device=device,
     ).to(device)
 
@@ -247,25 +250,13 @@ if __name__ == '__main__':
                             step += 1
                             pbar.update(1)
 
-                            
-                            if env.check_success():
-                                is_success = True
-                                episode_finished = True
-                                break
-
-                            
-                            if done:
-                                episode_finished = True
-                                break
-
-                            '''
                             if done or info.get("success", False):
                                 is_success = True
                                 break
 
                         if is_success:
                             break
-                            '''
+                            
 
                     pbar.close()
 
