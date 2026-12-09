@@ -2,7 +2,7 @@ import os
 import random
 import json
 from Dataset.PolicyDataset import PolicyDataset
-from model.viper_jepa import ViperJEPA
+from model.ViperJEPA import ViperJEPA
 from training.train import train_policy
 import torch
 import torch.nn as nn
@@ -94,7 +94,11 @@ if __name__ == '__main__':
     val_size = int(val_percentage*len(dataset))
     test_size = len(dataset) - train_size - val_size
 
-    train_dataset, val_dataset, test_dataset = random_split(dataset=dataset, lengths=[train_size, val_size, test_size])
+    # Old split method
+    #train_dataset, val_dataset, test_dataset = random_split(dataset=dataset, lengths=[train_size, val_size, test_size])
+
+    # New split method (in trial)
+    train_dataset, val_dataset, test_dataset = dataset.split(train_ratio=train_percentage, test_ratio=test_size, val_ratio=val_size, seed=seed)
 
     print(f"Total dataset size (windows): {len(dataset)}, Train Size (windows): {len(train_dataset)}, Validation Size (windows): {len(val_dataset)}, Test Size (windows): {len(test_dataset)}")
 
@@ -127,6 +131,7 @@ if __name__ == '__main__':
 
     model.print_model_info()
 
+    
     # Name of the directory for the results
     results_dir_path = "./results/policy"
     os.makedirs(results_dir_path, exist_ok=True)
