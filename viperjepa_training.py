@@ -9,8 +9,19 @@ import torch.nn as nn
 from torch.utils.data import DataLoader, random_split
 import numpy as np
 from torch.amp import GradScaler
+import argparse
 
 if __name__ == '__main__':
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--resume", help="Path to a ViperJEPA checkpoint")
+    parser.add_argument(
+        "--resume-lr",
+        type=float,
+        help="Starting learning rate for an extension or a legacy checkpoint. "
+             "Defaults to learning_rate from the training config.",
+    )
+    args = parser.parse_args()
 
     # REPRODUCIBILITY
     seed = 46
@@ -179,6 +190,8 @@ if __name__ == '__main__':
         device=device,
         scaler=scaler,
         results_dir_path=results_dir_path,
+        resume_path = args.resume,
+        resume_lr = args.resume_lr
     )
     
 

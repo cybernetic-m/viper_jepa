@@ -7,9 +7,61 @@ import os
 from datetime import datetime
 import pandas as pd
 
-def train_policy(model, train_loader, val_loader, optimizer, loss_fn, num_epochs, device, training_config, model_config, results_dir_path, scaler):
+def train_policy(model, train_loader, val_loader, optimizer, loss_fn, num_epochs, device, training_config, model_config, results_dir_path, scaler, resume_path=None, resume_lr=None):
     
     print(f"Scaler status -> {'ACTIVE (Mixed Precision)' if scaler is not None else 'INACTIVE (FP32)'}")
+
+    start_epoch = 0
+    previous_history = None
+    # if we want to continue a previous training:
+    if resume_path is not None:
+        checkpoint = torch.load(resume_path, map_location="cpu", weights_only=True) # Load the checkpoint
+        start_epoch = checkpoint["epoch"] # The start epoch is the epoch of the best_model.pth saved
+
+        # Check if the start_epoch is feasible (if it is less than the num_epoch in the config.json of the new training)
+        if not 0 <= start_epoch < num_epochs:
+            raise ValueError(
+                f"Checkpoint epoch {start_epoch} must be below the total target of {num_epochs} epochs"
+            )
+
+        # Read the previous metrics.csv file, 
+        previous_csv = os.path.join(os.path.dirname(resume_path), "metrics.csv")
+        previous_history = pd.read_csv(previous_csv, index_col="Epoch")
+        
+        # Keeps only the rows until the start_epoch. In particular 
+        # previous_history.index gives you the actual epoch numbers [1,2, ..., 300].
+        # previous_history.index <= start_epoch create a list of [True, True, ... , False] for all epochs until the save_epoch
+        # .loc retain only the True epochs
+        # .sort_index() order the data in ascending order from the 1, ... , save_epoch
+        previous_history = previous_history.loc[
+            previous_history.index <= start_epoch
+        ].sort_index()
+
+        # Resume the model state dict and the optimizer
+        model.load_state_dict(checkpoint['model_state_dict'])
+        optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+
+        # Resume the scaler state
+        scaler_state = checkpoint.get('scaler_state_dict')
+        if scaler is not None and scaler_state:
+            scaler.load_state_dict(scaler_state)
+
+        # Set the starting learning rate for the extension.
+        extension_lr = (
+            training_config["learning_rate"] if resume_lr is None else resume_lr
+        )
+        for group in optimizer.param_groups:
+            group["lr"] = extension_lr
+            group["initial_lr"] = extension_lr
+
+        del checkpoint
+        print(f"Loaded {resume_path}. Starting at epoch {start_epoch + 1}.")
+
+    scheduler = opti.CosineAnnealingLR(
+        optimizer,
+        T_max=num_epochs - start_epoch,
+        eta_min=1e-6,
+    )
 
     # time stamp for creating a directory of the type ./results/2026_04_16__15_45
     timestamp = datetime.now().strftime("%Y_%m_%d__%H_%M")
@@ -38,13 +90,11 @@ def train_policy(model, train_loader, val_loader, optimizer, loss_fn, num_epochs
     # While in the cosine decay starting from 1e-4 it decrase for T_max epochs until reaching eta_min
     # The SequentialLR after milestones epochs change the scheduler between the two schedulers
     
-    scheduler = opti.CosineAnnealingLR(
-        optimizer, T_max=num_epochs, eta_min=1e-6
-    )
+
 
     current_lr = optimizer.param_groups[0]['lr']
     
-    for epoch in range(num_epochs):
+    for epoch in range(start_epoch, num_epochs):
 
         #lambda_actor, lambda_refiner = get_loss_weights(epoch=epoch, total_epoch=num_epochs)
         lambda_actor = 1.0
@@ -114,6 +164,7 @@ def train_policy(model, train_loader, val_loader, optimizer, loss_fn, num_epochs
                 'epoch': best_epoch,
                 'model_state_dict': model.state_dict(),
                 'optimizer_state_dict': optimizer.state_dict(),
+                'scaler_state_dict': scaler.state_dict() if scaler is not None else None,
                 'scheduler_state_dict': scheduler.state_dict(),
                 'training_config': training_config,
                 'model_config': model_config
@@ -121,12 +172,20 @@ def train_policy(model, train_loader, val_loader, optimizer, loss_fn, num_epochs
             torch.save(checkpoint, model_save_path)
             print(f"🔥 BEST MODEL SAVED! XYZ Err: {current_mae_xyz:.4f} (Epoch {best_epoch})")
         
-        df_train = pd.DataFrame(train_history).add_suffix('_train')
-        df_val = pd.DataFrame(val_history).add_suffix('_val')
 
-        df_history = pd.concat([df_train, df_val], axis=1)
-        df_history.index = range(1, len(df_history) + 1)
-        df_history.index.name = 'Epoch'
+        df_train = pd.DataFrame(train_history).add_suffix("_train")
+        df_val = pd.DataFrame(val_history).add_suffix("_val")
+
+        new_history = pd.concat([df_train, df_val], axis=1)
+        new_history.index = pd.RangeIndex(
+            start_epoch + 1,
+            start_epoch + 1 + len(new_history),
+            name="Epoch",
+        )
+
+        df_history = new_history
+        if previous_history is not None:
+            df_history = pd.concat([previous_history, new_history], axis=0)
 
         csv_save_path = os.path.join(training_dir_path, "metrics.csv")
         df_history.to_csv(csv_save_path)
