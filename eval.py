@@ -16,7 +16,7 @@ import imageio
 import torch
 from collections import deque
 import random
-from model.viperJEPA import ViperJEPA
+from model.ViperJEPA import ViperJEPA
 from tqdm import tqdm
 import cv2
 import json
@@ -25,7 +25,7 @@ if __name__ == '__main__':
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using the device: {device}")
 
-    policy_dir_path = './results/results_cnr_new_01/2026_11_27__18_45'
+    policy_dir_path = './results/results_cnr_new_02/2026_12_01__15_34'
 
 
     RENDER_CAMERA = "agentview" 
