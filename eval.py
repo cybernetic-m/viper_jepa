@@ -25,7 +25,7 @@ if __name__ == '__main__':
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using the device: {device}")
 
-    policy_dir_path = './results/policy/2026_12_01__10_19'
+    policy_dir_path = './results/policy/2026_11_30__11_33'
 
 
     RENDER_CAMERA = "agentview" 
