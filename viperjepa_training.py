@@ -98,18 +98,22 @@ if __name__ == '__main__':
                         )
     print("Finish Loading Dataset...")
 
-    train_percentage = 0.7
-    val_percentage = 0.2
-
-    train_size = int(train_percentage*len(dataset))
-    val_size = int(val_percentage*len(dataset))
-    test_size = len(dataset) - train_size - val_size
+    
 
     # Old split method
+    #train_percentage = 0.7
+    #val_percentage = 0.2
+    
+    #train_size = int(train_percentage*len(dataset))
+    #val_size = int(val_percentage*len(dataset))
+    #test_size = len(dataset) - train_size - val_size
     #train_dataset, val_dataset, test_dataset = random_split(dataset=dataset, lengths=[train_size, val_size, test_size])
 
     # New split method (in trial)
-    train_dataset, val_dataset, test_dataset = dataset.split(train_ratio=train_percentage, test_ratio=test_size, val_ratio=val_size, seed=seed)
+    train_percentage = 0.7
+    val_percentage = 0.2
+    test_percentage = 0.1
+    train_dataset, val_dataset, test_dataset = dataset.split(train_ratio=train_percentage, test_ratio=test_percentage, val_ratio=val_percentage, seed=seed)
 
     print(f"Total dataset size (windows): {len(dataset)}, Train Size (windows): {len(train_dataset)}, Validation Size (windows): {len(val_dataset)}, Test Size (windows): {len(test_dataset)}")
 
