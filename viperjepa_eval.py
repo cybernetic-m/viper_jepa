@@ -117,28 +117,18 @@ if __name__ == '__main__':
     total_episodes_per_task = 50
     MAX_VIDEOS_PER_TASK = 4
 
-    # Variabili per tracciare il successo globale separatamente
-    global_success = {"actor": 0, "refiner": 0}
-
-    # Due dizionari separati per i report JSON
-    metrics_report_actor = {
-        "benchmark_name": task_suite_name,
-        "model_tested": "ACTOR_BASELINE",
-        "total_demos_planned": n_tasks * total_episodes_per_task,
-        "global_success_count": 0,
-        "overall_success_rate": 0.0,
-        "tasks_details": {}
+    policy_names = {"actor": "ACTOR_BASELINE", "refiner": "REFINER", "ara": "ARA"}
+    global_success = dict.fromkeys(policy_names, 0)
+    total_evaluations = n_tasks * total_episodes_per_task
+    reports = {
+        key: {
+            "benchmark_name": task_suite_name,
+            "model_tested": label,
+            "total_demos_planned": total_evaluations,
+            "tasks_details": {}
+        }
+        for key, label in policy_names.items()
     }
-
-    metrics_report_refiner = {
-        "benchmark_name": task_suite_name,
-        "model_tested": "REFINER",
-        "total_demos_planned": n_tasks * total_episodes_per_task,
-        "global_success_count": 0,
-        "overall_success_rate": 0.0,
-        "tasks_details": {}
-    }
-
     for task_id in range(n_tasks):
         task = task_suite.get_task(task_id)
         task_name = task.name
@@ -169,19 +159,16 @@ if __name__ == '__main__':
 
         # Crea le sottocartelle dedicate a questo task per i video
         task_folder_name = f"{task_suite_name}_task{task_id}_{task_description.replace(' ', '_')}"
-        task_video_dir_actor = os.path.join(policy_dir_path, task_folder_name, "actor_videos")
-        task_video_dir_refiner = os.path.join(policy_dir_path, task_folder_name, "refiner_videos")
-        os.makedirs(task_video_dir_actor, exist_ok=True)
-        os.makedirs(task_video_dir_refiner, exist_ok=True)
+        video_dirs = {}
+        for key in policy_names:
+            video_dirs[key] = os.path.join(policy_dir_path, task_folder_name, f"{key}_videos")
+            os.makedirs(video_dirs[key], exist_ok=True)
 
-        task_success_count = {"actor": 0, "refiner": 0}
-        saved_videos_count = {"actor": 0, "refiner": 0}
+        task_success_count = dict.fromkeys(policy_names, 0)
+        saved_videos_count = dict.fromkeys(policy_names, 0)
 
         for ep in range(total_episodes_per_task):
-            
-            
-            for policy_type in ["actor", "refiner"]:
-                
+            for policy_type in policy_names:
                 env.reset()
                 
                 env.set_init_state(init_states[ep])
@@ -236,10 +223,14 @@ if __name__ == '__main__':
                             joint_input
                         )
 
-                        if policy_type == "actor":
-                            chunk_actions = actor_action[0].cpu().numpy()
+                        if policy_type == "ara":
+                            # Actor-Refiner Average over the full chunk, including the gripper.
+                            actions = (actor_action + refiner_action) * 0.5
+                        elif policy_type == "actor":
+                            actions = actor_action
                         else:
-                            chunk_actions = refiner_action[0].cpu().numpy()
+                            actions = refiner_action
+                        chunk_actions = actions[0].cpu().numpy()
 
                         for vla_action in chunk_actions:
 
@@ -277,7 +268,7 @@ if __name__ == '__main__':
 
                         if saved_videos_count[policy_type] < MAX_VIDEOS_PER_TASK and len(video_frames) > 0:
                             videoname = f"{policy_type}_success_ep{ep+1:02d}.mp4"
-                            target_dir = task_video_dir_actor if policy_type == "actor" else task_video_dir_refiner
+                            target_dir = video_dirs[policy_type]
                             imageio.mimsave(os.path.join(target_dir, videoname), video_frames, fps=60)
                             saved_videos_count[policy_type] += 1
                     else:
@@ -285,54 +276,26 @@ if __name__ == '__main__':
 
         env.close()
         
-        sr_actor = (task_success_count["actor"] / total_episodes_per_task) * 100
-        sr_refiner = (task_success_count["refiner"] / total_episodes_per_task) * 100
-        
-        print(f"\n📊 [Result Task {task_id}] Actor SR: {task_success_count['actor']}/{total_episodes_per_task} ({sr_actor:.1f}%)")
-        print(f"📊 [Result Task {task_id}] Refiner SR: {task_success_count['refiner']}/{total_episodes_per_task} ({sr_refiner:.1f}%)")
+        for key, report in reports.items():
+            count = task_success_count[key]
+            rate = 100 * count / total_episodes_per_task
+            print(f"[Task {task_id}] {key.upper()} SR: {count}/{total_episodes_per_task} ({rate:.1f}%)")
+            report["tasks_details"][task_folder_name] = {
+                "task_id": task_id,
+                "description": task_description,
+                "success_count": count,
+                "total_episodes": total_episodes_per_task,
+                "success_rate_percentage": rate
+            }
 
-        metrics_report_actor["tasks_details"][task_folder_name] = {
-            "task_id": task_id,
-            "description": task_description,
-            "success_count": task_success_count["actor"],
-            "total_episodes": total_episodes_per_task,
-            "success_rate_percentage": float(sr_actor)
-        }
-        
-        metrics_report_refiner["tasks_details"][task_folder_name] = {
-            "task_id": task_id,
-            "description": task_description,
-            "success_count": task_success_count["refiner"],
-            "total_episodes": total_episodes_per_task,
-            "success_rate_percentage": float(sr_refiner)
-        }
-
-
-    total_evaluations = n_tasks * total_episodes_per_task
-
-    overall_sr_actor = (global_success["actor"] / total_evaluations) * 100
-    metrics_report_actor["global_success_count"] = global_success["actor"]
-    metrics_report_actor["total_demos_executed"] = total_evaluations
-    metrics_report_actor["overall_success_rate"] = float(overall_sr_actor)
-
-    overall_sr_refiner = (global_success["refiner"] / total_evaluations) * 100
-    metrics_report_refiner["global_success_count"] = global_success["refiner"]
-    metrics_report_refiner["total_demos_executed"] = total_evaluations
-    metrics_report_refiner["overall_success_rate"] = float(overall_sr_refiner)
-
-    print("\n" + "="*50)
-    print(f"🏆 OVERALL ACTOR SUCCESS RATE:   {global_success['actor']}/{total_evaluations} ({overall_sr_actor:.2f}%)")
-    print(f"🏆 OVERALL REFINER SUCCESS RATE: {global_success['refiner']}/{total_evaluations} ({overall_sr_refiner:.2f}%)")
-    print("="*50 + "\n")
-
-    json_actor_path = os.path.join(policy_dir_path, f"{task_suite_name}_actor_metrics.json")
-    with open(json_actor_path, "w", encoding="utf-8") as f:
-        json.dump(metrics_report_actor, f, indent=4, ensure_ascii=False)
-
-    json_refiner_path = os.path.join(policy_dir_path, f"{task_suite_name}_refiner_metrics.json")
-    with open(json_refiner_path, "w", encoding="utf-8") as f:
-        json.dump(metrics_report_refiner, f, indent=4, ensure_ascii=False)
-
-    print(f"📄 JSON metrics successfully saved to:\n - {json_actor_path}\n - {json_refiner_path}")
-
-
+    for key, report in reports.items():
+        count = global_success[key]
+        rate = 100 * count / total_evaluations
+        report["global_success_count"] = count
+        report["total_demos_executed"] = total_evaluations
+        report["overall_success_rate"] = rate
+        print(f"OVERALL {key.upper()} SUCCESS RATE: {count}/{total_evaluations} ({rate:.2f}%)")
+        path = os.path.join(policy_dir_path, f"{task_suite_name}_{key}_metrics.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(report, f, indent=4, ensure_ascii=False)
+        print(f"JSON metrics saved to {path}")
