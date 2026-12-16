@@ -119,7 +119,7 @@ class PolicyDataset(Dataset):
             'vision_target': vision_target
         }
 
-    def split(self, train_ratio=0.7, test_ratio=0.2, val_ratio=0.1, seed=42):
+    def split(self, train_ratio=0.7, test_ratio=0.1, val_ratio=0.2, seed=42):
         # Instantiate a dictionary to store the demos 
         # for each task in which the key is the task_id and the value 
         # is a list of demo indices for that task
