@@ -1,7 +1,7 @@
 {
     "policy": "transformer",
-    "aggregation_mode_actor": "CMA",
-    "aggregation_mode_refiner": "GAP",
+    "aggregation_mode_context": "CMA",
+    "aggregation_mode_augmented_context": "GAP",
     "num_frames": 2,
     "action_chunk_size": 4,
     "max_length": 77,
