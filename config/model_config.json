@@ -1,5 +1,6 @@
 {
     "policy": "transformer",
+    "single_frame_encoding": true,
     "aggregation_mode_context": "CMA",
     "aggregation_mode_augmented_context": "GAP",
     "num_frames": 2,

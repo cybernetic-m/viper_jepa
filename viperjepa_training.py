@@ -65,6 +65,7 @@ if __name__ == '__main__':
     AGGREGATION_MODE_ACTOR = model_config['aggregation_mode_context']
     AGGREGATION_MODE_REFINER = model_config['aggregation_mode_augmented_context']
     NUM_FRAMES = model_config['num_frames']
+    SINGLE_FRAME_ENCODING = model_config['single_frame_encoding']
     ACTION_CHUNK_SIZE = model_config['action_chunk_size']
     EMBED_DIM = model_config['embed_dim']
     FROZEN_BACKBONE = model_config['frozen_backbone']
@@ -79,6 +80,7 @@ if __name__ == '__main__':
     print("="*40)
     print(f"✅ Training config created!")
     print(f"Num Frames: {NUM_FRAMES}")
+    print(f"Single Frame Encoding: {SINGLE_FRAME_ENCODING}")
     print(f"Action Chunk Size: {ACTION_CHUNK_SIZE}")
     print(f"Epochs: {NUM_EPOCHS} | Batch Size: {BATCH_SIZE}")
     print(f"LR: {LEARNING_RATE} ")
@@ -94,7 +96,8 @@ if __name__ == '__main__':
                         task_ids = TASK_IDS,
                         num_frames=NUM_FRAMES,
                         action_chunk_size=ACTION_CHUNK_SIZE,
-                        full_load_ram=True
+                        full_load_ram=True,
+                        single_frame_encoding=SINGLE_FRAME_ENCODING
                         )
     print("Finish Loading Dataset...")
 

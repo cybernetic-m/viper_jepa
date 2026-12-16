@@ -43,6 +43,7 @@ if __name__ == '__main__':
     POLICY_TYPE = config['model']['policy']
 
     NUM_FRAMES          = config['model']['num_frames']
+    SINGLE_FRAME_ENCODING = config['model'].get('single_frame_encoding', False)
     ACTION_CHUNK_SIZE = config['model']['action_chunk_size']
     EMBED_DIM           = config['model']['embed_dim']
     TRANSFORMER_LAYERS  = config['model']['transformer_layers']
@@ -52,13 +53,18 @@ if __name__ == '__main__':
     MLP_HIDDEN_DIMS     = config['model']['mlp_hidden_dims']
     MLP_DROPOUT         = config['model']['mlp_dropout']
     FROZEN_BACKBONE    = config['model']['frozen_backbone']
-    AGGREGATION_MODE_ACTOR = config['model']['aggregation_mode_actor']
-    AGGREGATION_MODE_REFINER = config['model']['aggregation_mode_refiner']
+    AGGREGATION_MODE_ACTOR = config['model'].get(
+        'aggregation_mode_context', config['model'].get('aggregation_mode_actor')
+    )
+    AGGREGATION_MODE_REFINER = config['model'].get(
+        'aggregation_mode_augmented_context', config['model'].get('aggregation_mode_refiner')
+    )
     REFINER_FUTURE_SOURCE = config["model"]["refiner_future_source"]
 
     print(f" Camera initialized on: {RENDER_CAMERA}")
     print(f" Task suite: {DATASETS}")
     print(f"Num frames: {NUM_FRAMES}")
+    print(f"Single Frame Encoding: {SINGLE_FRAME_ENCODING}")
     print(f"Action Chunk Size: {ACTION_CHUNK_SIZE}")
     print(f"Aggregation Mode Actor: {AGGREGATION_MODE_ACTOR}")
     print(f"Aggregation Mode Refiner: {AGGREGATION_MODE_REFINER}")
@@ -214,7 +220,11 @@ if __name__ == '__main__':
                             obs['robot0_joint_pos']
                         ).unsqueeze(0).float().to(device)
 
-                        vision_tensor = np.stack(list(frame_buffer), axis=0)
+                        if SINGLE_FRAME_ENCODING:
+                            current_frame = frame_buffer[-1]
+                            vision_tensor = np.repeat(current_frame[np.newaxis, ...], NUM_FRAMES, axis=0)
+                        else:
+                            vision_tensor = np.stack(list(frame_buffer), axis=0)
 
                         vision_input = torch.from_numpy(
                             vision_tensor

@@ -9,7 +9,7 @@ from pathlib import Path
 import random
 
 class PolicyDataset(Dataset):
-    def __init__(self, datasets, task_ids, num_frames, action_chunk_size, full_load_ram = False):
+    def __init__(self, datasets, task_ids, num_frames, action_chunk_size, full_load_ram=False, single_frame_encoding=False):
 
         super(PolicyDataset, self).__init__()
 
@@ -19,6 +19,7 @@ class PolicyDataset(Dataset):
         self.full_load_ram = full_load_ram
         self.num_frames = num_frames
         self.action_chunk_size = action_chunk_size
+        self.single_frame_encoding = single_frame_encoding # with this option we duplicate each frame to extract 256 features not for pair of frames but for each frame
         
         for dataset in self.datasets:
             for task_id in self.task_ids:
@@ -71,7 +72,10 @@ class PolicyDataset(Dataset):
 
         start_frame_idx = current_idx - self.num_frames + 1
         
-        if start_frame_idx >= 0:
+        if self.single_frame_encoding:
+            current_frame = frames[current_idx : current_idx + 1]
+            vision_input = np.repeat(current_frame, self.num_frames, axis=0)
+        elif start_frame_idx >= 0:
             vision_input = frames[start_frame_idx : current_idx + 1]
         else:
             available_frames = frames[0 : current_idx + 1]
