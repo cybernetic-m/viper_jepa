@@ -62,8 +62,8 @@ if __name__ == '__main__':
     # Model Hyperparameters
     MAX_LENGTH = model_config['max_length'] # it is the resulting tokens length after CLIP text encoder
     POLICY = model_config['policy'] # it can be "mlp" or "transformer"
-    AGGREGATION_MODE_ACTOR = model_config['aggregation_mode_actor']
-    AGGREGATION_MODE_REFINER = model_config['aggregation_mode_refiner']
+    AGGREGATION_MODE_ACTOR = model_config['aggregation_mode_context']
+    AGGREGATION_MODE_REFINER = model_config['aggregation_mode_augmented_context']
     NUM_FRAMES = model_config['num_frames']
     ACTION_CHUNK_SIZE = model_config['action_chunk_size']
     EMBED_DIM = model_config['embed_dim']
