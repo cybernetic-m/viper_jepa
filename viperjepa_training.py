@@ -55,7 +55,7 @@ if __name__ == '__main__':
     LEARNING_RATE = training_config['learning_rate']
     DATASETS = training_config['datasets']   # it can be  a list of "libero_10", "libero_90", "libero_spatial", "libero_object", "libero_goal"...
     TASK_IDS = training_config['task_ids'] # it can be a list of task_ids (from 0 to 9) depending on how much tasks of the datasets you want to train your model
-    MIXED_PRECISION = training_config['mixed_precision'] # it can be true or false depending if you want to use float16 (instead of float32) using tensor cores of your gpu
+    PRECISION = training_config['precision'] # it can be bf16, fp16 or fp32 depending on your GPU
     NUM_WORKERS = training_config['num_workers']
     PREFETCH_FACTOR = training_config['prefetch_factor']
 
@@ -88,7 +88,7 @@ if __name__ == '__main__':
     print(f"Tasks: {TASK_IDS}")
     print(f"Max Length: {MAX_LENGTH}")
     print(f"Policy type: {POLICY}")
-    print(f"Mixed Precision: {MIXED_PRECISION}")
+    print(f"Precision: {PRECISION}")
     print(f"Refiner Future Source: {REFINER_FUTURE_SOURCE}")
     print("="*40)
 
@@ -154,15 +154,14 @@ if __name__ == '__main__':
     results_dir_path = "./results/policy"
     os.makedirs(results_dir_path, exist_ok=True)
 
-    # Definition of the Categorical Cross Entropy Loss
+    # Definition of the L1 Loss
     loss_fn = nn.L1Loss()
+    
     # Definition of the optimizer
     optimizer = torch.optim.AdamW(model.parameters(), lr = LEARNING_RATE)
 
-    if MIXED_PRECISION:
-        scaler = GradScaler()
-    else:
-        scaler = None
+    # Use the scaler only for fp16 training
+    scaler = GradScaler("cuda") if PRECISION == "fp16" else None
 
     train_loader = DataLoader(
         train_dataset,
@@ -196,6 +195,7 @@ if __name__ == '__main__':
         model_config = model_config,
         device=device,
         scaler=scaler,
+        precision=PRECISION,
         results_dir_path=results_dir_path,
         resume_path = args.resume,
         resume_lr = args.resume_lr

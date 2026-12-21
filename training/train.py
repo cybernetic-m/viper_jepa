@@ -7,10 +7,10 @@ import os
 from datetime import datetime
 import pandas as pd
 
-def train_policy(model, train_loader, val_loader, optimizer, loss_fn, num_epochs, device, training_config, model_config, results_dir_path, scaler, resume_path=None, resume_lr=None):
+def train_policy(model, train_loader, val_loader, optimizer, loss_fn, num_epochs, device, training_config, model_config, results_dir_path, scaler, precision, resume_path=None, resume_lr=None):
     
-    print(f"Scaler status -> {'ACTIVE (Mixed Precision)' if scaler is not None else 'INACTIVE (FP32)'}")
-
+    print(f"Precision: {precision.upper()} | GradScaler: {'ACTIVE' if scaler is not None else 'INACTIVE'}")
+    
     start_epoch = 0
     previous_history = None
     # if we want to continue a previous training:
@@ -112,7 +112,8 @@ def train_policy(model, train_loader, val_loader, optimizer, loss_fn, num_epochs
                                   device = device,
                                   scaler=scaler,
                                   lambda_actor=lambda_actor, 
-                                  lambda_refiner = lambda_refiner
+                                  lambda_refiner = lambda_refiner,
+                                  precision=precision
                                   )
         train_metrics['lr'] = current_lr    # saving also the current value of LR
         train_metrics['lambda_actor'] = lambda_actor
@@ -125,6 +126,7 @@ def train_policy(model, train_loader, val_loader, optimizer, loss_fn, num_epochs
                                 loss_fn=loss_fn, 
                                 device = device,
                                 scaler=scaler,
+                                precision=precision,
                                 lambda_actor=lambda_actor, 
                                 lambda_refiner = lambda_refiner,
                                 validation=True

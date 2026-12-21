@@ -3,8 +3,12 @@ import torch
 import torch.nn.functional as F
 from torch.amp import autocast
 
-def one_epoch(model, dataloader, optimizer, loss_fn, device, scaler, lambda_actor = 1.0, lambda_refiner = 1.0, lambda_predictor=1.0, validation = False):
-    
+def one_epoch(model, dataloader, optimizer, loss_fn, device, scaler=None, lambda_actor = 1.0, lambda_refiner = 1.0, lambda_predictor=1.0, validation = False, precision="bf16"):
+
+    use_cuda = torch.device(device).type == "cuda"
+    use_amp = use_cuda and precision in ("fp16", "bf16")
+    amp_dtype = torch.float16 if precision == "fp16" else torch.bfloat16
+
     # Set the model in validation or training mode
     # Compute the gradient only if we are in training mode, 
     # in validation mode no gradient computation
@@ -13,6 +17,11 @@ def one_epoch(model, dataloader, optimizer, loss_fn, device, scaler, lambda_acto
         grad_modality = torch.no_grad()
     else:
         model.train()
+
+        if model.frozen_backbone:
+            model.vision_backbone.eval()
+            model.language_backbone.eval()
+
         grad_modality = torch.enable_grad()
 
     # Loss for this epoch reset to zero
@@ -43,54 +52,76 @@ def one_epoch(model, dataloader, optimizer, loss_fn, device, scaler, lambda_acto
             with torch.no_grad():
                 z_target = model.preprocess_frames(vision_target)
 
-            with autocast(device_type='cuda', enabled=(device == 'cuda')):
+            with autocast(device_type='cuda', dtype=amp_dtype, enabled=use_amp):
                 # Making the predictions
                 actor_action_seq_pred, refiner_action_seq_pred, z_pred = model(text_input, vision_input, joint_input)
 
-                # Calculate the loss (the loss is a weighted sum of the actor loss and refiner loss)
-                loss_actor = loss_fn(actor_action_seq_pred, action_seq_target)
-                loss_refiner = loss_fn(refiner_action_seq_pred, action_seq_target)
-                loss_predictor = loss_fn(z_pred, z_target)
-                loss = (lambda_actor*loss_actor) + (lambda_refiner*loss_refiner) + (lambda_predictor*loss_predictor)
+            # Calculate the loss (the loss is a weighted sum of the actor loss and refiner loss)
+            loss_actor = loss_fn(actor_action_seq_pred.float(), action_seq_target.float())
+            loss_refiner = loss_fn(refiner_action_seq_pred.float(), action_seq_target.float())
+            loss_predictor = loss_fn(z_pred.float(), z_target.float())
+            loss = (lambda_actor*loss_actor) + (lambda_refiner*loss_refiner) + (lambda_predictor*loss_predictor)
+
+            # Checks for NaN values, if it is, stop the training
+            checks = {
+                "joint_input": joint_input,
+                "action_seq_target": action_seq_target,
+                "z_target": z_target,
+                "actor_action": actor_action_seq_pred,
+                "refiner_action": refiner_action_seq_pred,
+                "z_pred": z_pred,
+                "loss_actor": loss_actor,
+                "loss_refiner": loss_refiner,
+                "loss_predictor": loss_predictor,
+                "total_loss": loss,
+            }
+
+            for name, tensor in checks.items():
+                if not torch.isfinite(tensor).all().item():
+                    raise RuntimeError(
+                        f"NaN/Inf detected in {name}"
+                    )
 
             with torch.no_grad():
-        
+
+                actor_pred = actor_action_seq_pred.float()
+                refiner_pred = refiner_action_seq_pred.float()
+                target = action_seq_target.float()
+
                 # MAE XYZ
-                actor_mae_xyz = torch.abs(actor_action_seq_pred[:, :, :3] - action_seq_target[:, :, :3]).mean()
-                refiner_mae_xyz = torch.abs(refiner_action_seq_pred[:, :, :3] - action_seq_target[:, :, :3]).mean()
-                
+                actor_mae_xyz = torch.abs(actor_pred[:, :, :3] - target[:, :, :3]).mean()
+                refiner_mae_xyz = torch.abs(refiner_pred[:, :, :3] - target[:, :, :3]).mean()
+
                 # MAE Gripper
-                actor_mae_grip = torch.abs(actor_action_seq_pred[:, :, -1] - action_seq_target[:, :, -1]).mean()
-                refiner_mae_grip = torch.abs(refiner_action_seq_pred[:, :, -1] - action_seq_target[:, :, -1]).mean()
-                
-                # Cosine similarity
-                actor_pred_ori = actor_action_seq_pred[:, :, 3:6].reshape(-1, 3)
-                refiner_pred_ori = refiner_action_seq_pred[:, :, 3:6].reshape(-1, 3)
-                target_ori = action_seq_target[:, :, 3:6].reshape(-1, 3)
-                refiner_cosim_ori = F.cosine_similarity(refiner_pred_ori, target_ori, dim=-1).mean()
+                actor_mae_grip = torch.abs(actor_pred[:, :, -1] - target[:, :, -1]).mean()
+                refiner_mae_grip = torch.abs(refiner_pred[:, :, -1] - target[:, :, -1]).mean()
+
+                # Cosine Similarity Orientation
+                actor_pred_ori = actor_pred[:, :, 3:6].reshape(-1, 3)
+                refiner_pred_ori = refiner_pred[:, :, 3:6].reshape(-1, 3)
+                target_ori = target[:, :, 3:6].reshape(-1, 3)
+
                 actor_cosim_ori = F.cosine_similarity(actor_pred_ori, target_ori, dim=-1).mean()
+                refiner_cosim_ori = F.cosine_similarity(refiner_pred_ori, target_ori, dim=-1).mean()
                         
             if not validation:
                 
                 optimizer.zero_grad()
-                
+
+                # Use the scaler if FP16 option is been selected
                 if scaler is not None:
                     
                     scaler.scale(loss).backward()
-                    
                     scaler.unscale_(optimizer)
-
-                    if model.policy == 'transformer':
-                        torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
-        
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
                     scaler.step(optimizer)
                     scaler.update() 
 
+                #BF16 or FP32 section
                 else:
                     
                     loss.backward()
-                    if model.policy == 'transformer':
-                        torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0, error_if_nonfinite=True)
                     optimizer.step()
             
             # Incrementing the loss of the epoch
