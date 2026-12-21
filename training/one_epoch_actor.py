@@ -11,9 +11,14 @@ def one_epoch_actor(
     optimizer,
     loss_fn,
     device,
-    scaler,
+    scaler=None,
+    precision="bf16",
     validation=False
 ):
+
+    use_cuda = torch.device(device).type == "cuda"
+    use_amp = use_cuda and precision in ("fp16", "bf16")
+    amp_dtype = torch.float16 if precision == "fp16" else torch.bfloat16
 
     if validation:
         model.eval()
@@ -35,11 +40,6 @@ def one_epoch_actor(
         desc="Validation" if validation else "Training"
     )
 
-    use_amp = (
-        torch.device(device).type == "cuda"
-        and scaler is not None
-    )
-
     with torch.set_grad_enabled(not validation):
 
         for batch in pbar:
@@ -49,7 +49,7 @@ def one_epoch_actor(
             joint_input = batch["joint_input"].to(device)
             action_seq_target = batch["action_seq_target"].to(device)
 
-            with autocast(device_type="cuda", enabled=use_amp):
+            with autocast(device_type="cuda", dtype=amp_dtype, enabled=use_amp):
 
                 # Actor-only prediction
                 actor_action_seq_pred = model(
@@ -58,38 +58,28 @@ def one_epoch_actor(
                     joint_input
                 )
 
-                # Actor action loss
-                loss_actor = loss_fn(
-                    actor_action_seq_pred,
-                    action_seq_target
-                )
+            # Actor action loss
+            loss_actor = loss_fn(
+                actor_action_seq_pred,
+                action_seq_target
+            )
 
             if not validation:
 
                 optimizer.zero_grad(set_to_none=True)
 
                 if scaler is not None:
-
+                    # FP16
                     scaler.scale(loss_actor).backward()
                     scaler.unscale_(optimizer)
-
-                    torch.nn.utils.clip_grad_norm_(
-                        model.parameters(),
-                        max_norm=1.0
-                    )
-
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
                     scaler.step(optimizer)
                     scaler.update()
 
                 else:
-
+                    # BF16 or FP32
                     loss_actor.backward()
-
-                    torch.nn.utils.clip_grad_norm_(
-                        model.parameters(),
-                        max_norm=1.0
-                    )
-
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0, error_if_nonfinite=True)
                     optimizer.step()
 
             # Metrics

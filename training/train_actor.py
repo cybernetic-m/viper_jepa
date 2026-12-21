@@ -20,13 +20,11 @@ def train_actor(
     training_config,
     model_config,
     results_dir_path,
-    scaler
+    scaler,
+    precision,
 ):
 
-    print(
-        f"Scaler status -> "
-        f"{'ACTIVE (Mixed Precision)' if scaler is not None else 'INACTIVE (FP32)'}"
-    )
+    print(f"Precision: {precision.upper()} | GradScaler: {'ACTIVE' if scaler is not None else 'INACTIVE'}")
 
     # Create directory for the training results
     timestamp = datetime.now().strftime("%Y_%m_%d__%H_%M")
@@ -90,6 +88,7 @@ def train_actor(
             loss_fn=loss_fn,
             device=device,
             scaler=scaler,
+            precision=precision,
             validation=False
         )
 
@@ -106,6 +105,7 @@ def train_actor(
             loss_fn=loss_fn,
             device=device,
             scaler=scaler,
+            precision=precision,
             validation=True
         )
 
