@@ -59,10 +59,16 @@ def one_epoch_actor(
                 )
 
             # Actor action loss
-            loss_actor = loss_fn(
-                actor_action_seq_pred,
-                action_seq_target
-            )
+            loss_actor = loss_fn(actor_action_seq_pred.float(), action_seq_target.float())
+
+            if not torch.isfinite(action_seq_target).all().item():
+                raise RuntimeError("NaN/Inf detected in action target")
+
+            if not torch.isfinite(actor_action_seq_pred).all().item():
+                raise RuntimeError("NaN/Inf detected in Actor prediction")
+
+            if not torch.isfinite(loss_actor).item():
+                raise RuntimeError("NaN/Inf detected in Actor loss")
 
             if not validation:
 
@@ -85,29 +91,19 @@ def one_epoch_actor(
             # Metrics
             with torch.no_grad():
 
-                actor_mae_xyz = torch.abs(
-                    actor_action_seq_pred[:, :, :3]
-                    - action_seq_target[:, :, :3]
-                ).mean()
+                actor_pred = actor_action_seq_pred.float()
+                target = action_seq_target.float()
 
-                actor_mae_grip = torch.abs(
-                    actor_action_seq_pred[:, :, -1]
-                    - action_seq_target[:, :, -1]
-                ).mean()
+                # MAE XYZ
+                actor_mae_xyz = torch.abs(actor_pred[:, :, :3] - target[:, :, :3]).mean()
 
-                actor_pred_ori = actor_action_seq_pred[
-                    :, :, 3:6
-                ].reshape(-1, 3)
+                # MAE Gripper
+                actor_mae_grip = torch.abs(actor_pred[:, :, -1] - target[:, :, -1]).mean()
 
-                target_ori = action_seq_target[
-                    :, :, 3:6
-                ].reshape(-1, 3)
-
-                actor_cosim_ori = F.cosine_similarity(
-                    actor_pred_ori,
-                    target_ori,
-                    dim=-1
-                ).mean()
+                # Cosine Similarity Orientation
+                actor_pred_ori = actor_pred[:, :, 3:6].reshape(-1, 3)
+                target_ori = target[:, :, 3:6].reshape(-1, 3)
+                actor_cosim_ori = F.cosine_similarity(actor_pred_ori, target_ori, dim=-1).mean()
 
             epoch_loss_actor += loss_actor.item()
             actor_epoch_mae_xyz += actor_mae_xyz.item()
