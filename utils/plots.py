@@ -5,7 +5,7 @@ import matplotlib.gridspec as gridspec
 
 if __name__ == "__main__":
 
-    training_dir_path = "./results/results_alcor_3/2026_06_16__16_38"
+    training_dir_path = "./results/results_actor_only_1/2026_12_15__18_15"
     metrics_path = os.path.join(training_dir_path, 'metrics.csv')
 
     df = pd.read_csv(metrics_path)

@@ -20,13 +20,18 @@ from model.ViperJEPA import ViperJEPA
 from tqdm import tqdm
 import cv2
 import json
+import argparse
 
 if __name__ == '__main__':
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--path", type=str, required=True, help="Path to the experiment directory")
+    args = parser.parse_args()
+    
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using the device: {device}")
 
-    policy_dir_path = './results/results_cnr_new_03/2026_12_11__19_12'
-
+    policy_dir_path = args.path
 
     RENDER_CAMERA = "agentview" 
 
