@@ -80,7 +80,7 @@ def resample_data(hdf5_path, output_dir, task_id, task_suite_name):
       "bddl_file_name": task_bddl_file, # path of the BDDL file
       "camera_heights": 256,
       "camera_widths": 256,
-      "camera_names": ["agentview"],
+      "camera_names": ["agentview", "robot0_eye_in_hand"],
       "has_renderer": False, # If True, open the MuJoCo screen to render the env
       "has_offscreen_renderer": True, # If True, save images rendered to create a video
       "use_camera_obs": True, # If True, the "obs" will include camera observations (e.g., RGB images) that can be used to create a video.
@@ -112,8 +112,6 @@ def resample_data(hdf5_path, output_dir, task_id, task_suite_name):
     if not hdf5_path:
       raise FileNotFoundError(f"No file founded in {hdf5_path}. Please download the LIBERO Dataset through the command 'python benchmark_scripts/download_libero_datasets.py'")
     
-    
-
     # Dictionary we will save in json to remember correspondances between tasks and name id that we save
     preprocessing_info = {}
     
@@ -128,6 +126,11 @@ def resample_data(hdf5_path, output_dir, task_id, task_suite_name):
         
         demo_data = f['data']
         demo_keys = sorted(list(demo_data.keys()))
+
+        # These counters are used to count how much demos we save and how much we discard after the resampling procedure
+        saved_demos = 0
+        discarded_demos = 0
+        discard_reasons = {}
         
         for demo_id in tqdm(demo_keys, desc=f"Task {task_id}: {task_name}"):
           
@@ -138,44 +141,64 @@ def resample_data(hdf5_path, output_dir, task_id, task_suite_name):
           actions = demo['actions'][:].tolist()
           states = demo['states'][:]
 
-          env.set_init_state(states[0]) # set the init_state from the demo
+          obs = env.set_init_state(states[0]) # set the init_state from the demo
 
-          frames = []
-          joint_states = []
-          zero_action = [0.0]*7
+          #frames = [] 
+          #joint_states = []
+          #zero_action = [0.0]*7
+          frames = [np.flip(obs["agentview_image"], axis=0).copy()]
+          frames_eye_in_hand = [np.flip(obs["robot0_eye_in_hand_image"], axis=0).copy()]
+          joint_states = [obs["robot0_joint_pos"].copy()]
           executed_actions = []
           
-          obs, _, _, _ = env.step(zero_action)
-          frame = np.flip(obs["agentview_image"], axis=0)
-          frames.append(frame)
-          joint_states.append(obs["robot0_joint_pos"])
+          #obs, _, _, _ = env.step(zero_action)
+          #frame = np.flip(obs["agentview_image"], axis=0)
+          #frames.append(frame)
+          #joint_states.append(obs["robot0_joint_pos"])
 
           # Trajectory execution
-          for i in range(len(actions)):
+          for i, action in enumerate(actions):
               
-              obs, _, done, _ = env.step(actions[i])
-            
-              frame = np.flip(obs["agentview_image"], axis=0)
-              
-              frames.append(frame)
-              joint_states.append(obs["robot0_joint_pos"])
-              executed_actions.append(actions[i])
+              obs, _, done, _ = env.step(action)
+                          
+              frames.append(np.flip(obs["agentview_image"], axis=0).copy())
+              frames_eye_in_hand.append(np.flip(obs["robot0_eye_in_hand_image"], axis=0).copy())
+              joint_states.append(obs["robot0_joint_pos"].copy())
+              executed_actions.append(action)
 
               if done: 
                 break
-          
-          actions.append(zero_action)
+
+          try:
+            n_actions = len(executed_actions)
+            assert np.asarray(frames).shape == (n_actions + 1, 256, 256, 3), "Invalid agentview shape"
+            assert np.asarray(frames_eye_in_hand).shape == (n_actions + 1, 256, 256, 3), "Invalid eye-in-hand shape"
+            assert np.asarray(joint_states).shape == (n_actions + 1, 7), "Invalid joint states shape"
+            assert np.asarray(executed_actions).shape == (n_actions, 7), "Invalid actions shape"
+
+            assert np.isfinite(joint_states).all(), "NaN/Inf in joint states"
+            assert np.isfinite(executed_actions).all(), "NaN/Inf in actions"
+            assert env.check_success(), "Replay unsuccessful"
+
+          except AssertionError as e:
+            discarded_demos += 1
+            reason = str(e)
+            discard_reasons[reason] = discard_reasons.get(reason, 0) + 1
+            tqdm.write(f"[DISCARDED] Task {task_id} | Demo {demo_id}: {reason}")
+            continue
+          #actions.append(zero_action)
 
           data = {
-              'frames': np.array(frames, dtype=np.uint8),
+              "frames": np.stack(frames).astype(np.uint8),
+              "frames_eye_in_hand": np.stack(frames_eye_in_hand).astype(np.uint8),
               'text_instruction': text_instruction,
               'joint_states': torch.from_numpy(np.array(joint_states)).float(),
               'actions': torch.tensor(executed_actions, dtype=torch.float32)
           }
 
-        
           save_name = f"task_{task_id}_{demo_id}.pt"
           torch.save(data, os.path.join(data_output_dir, save_name))
+          saved_demos += 1
           
           # Saving a GIF 
           gif_frames = []
@@ -201,7 +224,13 @@ def resample_data(hdf5_path, output_dir, task_id, task_suite_name):
           
           gif_path = os.path.join(gif_output_dir, f"task_{task_id}_{demo_id}.gif")
           imageio.mimsave(gif_path, gif_frames, duration=50, loop=0)
-            
+
+    print(f"Task {task_id} | Saved: {saved_demos} | Discarded: {discarded_demos}")
+    print(f"Discard reasons: {discard_reasons}") 
+    preprocessing_info["total_demos"] = len(demo_keys)
+    preprocessing_info["successful_demos"] = saved_demos
+    preprocessing_info["failed_demos"] = discarded_demos
+    preprocessing_info["failure_reasons"] = discard_reasons   
     # Saving the correspondance map in json file
     with open(os.path.join(task_output_dir, f'info.json'), 'w') as f:
       json.dump(preprocessing_info, f, indent=4)
@@ -210,6 +239,7 @@ def resample_data(hdf5_path, output_dir, task_id, task_suite_name):
      env.close()
      del env
 
+'''
 def preprocess_data(data_dir, output_dir, vision_backbone, language_backbone):
    
   # Create the output directory if it does not exist where to save the .pt file
@@ -340,7 +370,7 @@ def preprocess_data(data_dir, output_dir, vision_backbone, language_backbone):
   
     # saving something like task_0_demo_1.pt, you can see from task_map.json file that '0' is 'KITCHEN_SCENE....'ù
     torch.save(data, save_path)
-   
+''' 
 
 def demo_animator(demo_pt_path):
   
