@@ -25,7 +25,7 @@ from libero.libero.utils import get_libero_path
 
 if __name__ == "__main__":
 
-    with open('./config/config_path.json', 'r') as f:
+    with open('../config/config_path.json', 'r') as f:
         paths = json.load(f)
     
     datasets_dir = os.path.abspath(os.path.join(root_path, paths['datasets_dir']))
@@ -33,13 +33,13 @@ if __name__ == "__main__":
     print(datasets_dir)
     print(resample_data_dir)
     
-    with open('./config/config_training_policy.json', 'r') as f:
+    with open('../config/config_training_policy.json', 'r') as f:
         config = json.load(f)
 
     DATASETS = config['datasets_resampling']
 
     # PART OF RESAMPLING DATA 
-    for dataset_name in ["libero_90"]:
+    for dataset_name in DATASETS:
 
         print(f"Resampling {dataset_name}")
         
