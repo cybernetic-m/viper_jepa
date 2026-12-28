@@ -56,7 +56,7 @@ if __name__ == "__main__":
     with open('../config/config_path.json', 'r') as f:
         paths = json.load(f)
     
-    target_dir = paths['target_dir']
+    target_dir = paths['checkpoints_path']
 
     # Call the function to download the V-JEPA 2 weights and save them to the local directory "checkpoints"
     weights_path = hf_download_models(
