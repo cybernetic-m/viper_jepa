@@ -1,3 +1,4 @@
+
 # Author: Massimo Romano
 # Master Thesis - Sapienza University of Rome
 # Date: 2026
@@ -61,7 +62,6 @@ if __name__ == "__main__":
 
         print(f"\n[START] Resampling dataset: {dataset_name}")
 
-        # Find all HDF5 demonstrations
         files = sorted(
             glob.glob(
                 os.path.join(datasets_dir, dataset_name, "*.hdf5")
@@ -73,11 +73,9 @@ if __name__ == "__main__":
                 f"No HDF5 files found for dataset: {dataset_name}"
             )
 
-        # Retrieve LIBERO task names
         task_suite = benchmark_dict[dataset_name]()
         all_task_names = task_suite.get_task_names()
 
-        # Dataset counters
         completed_tasks = 0
         processed_tasks = 0
 
@@ -105,10 +103,16 @@ if __name__ == "__main__":
             info_path = os.path.join(task_output_dir, "info.json")
 
             # ----------------------------------------
-            # CHECK IF TASK IS ALREADY COMPLETED
+            # CHECK IF TASK IS COMPLETED
             # ----------------------------------------
 
             completed = False
+            successful_demos = 0
+            failed_demos = 0
+
+            saved_files = glob.glob(
+                os.path.join(data_dir, "*.pt")
+            )
 
             if os.path.isfile(info_path):
 
@@ -120,12 +124,13 @@ if __name__ == "__main__":
                     successful_demos = info.get("successful_demos", 0)
                     failed_demos = info.get("failed_demos", 0)
 
-                    saved_files = glob.glob(
-                        os.path.join(data_dir, "*.pt")
-                    )
-
                     completed = (
-                        total_demos > 0
+                        isinstance(total_demos, int)
+                        and isinstance(successful_demos, int)
+                        and isinstance(failed_demos, int)
+                        and total_demos > 0
+                        and successful_demos >= 0
+                        and failed_demos >= 0
                         and successful_demos + failed_demos == total_demos
                         and len(saved_files) == successful_demos
                     )
@@ -134,37 +139,44 @@ if __name__ == "__main__":
                     completed = False
 
             # ----------------------------------------
-            # EXECUTE RESAMPLING
+            # RESUME OR SKIP
             # ----------------------------------------
 
-            if not completed:
-
-                print(
-                    f"\n[START] Task {task_id}: {task_name}"
-                )
-
-                resample_data(
-                    hdf5_path=file_path,
-                    task_id=task_id,
-                    output_dir=resample_data_dir,
-                    task_suite_name=dataset_name
-                )
-
-                processed_tasks += 1
-
-                print(
-                    f"[END] Task {task_id}: resampling completed!"
-                )
-
-            else:
+            if completed:
 
                 completed_tasks += 1
 
                 print(
-                    f"[SKIP] Task {task_id}: {task_name} "
-                    f"already completed! "
-                    f"({successful_demos} saved, {failed_demos} discarded)"
+                    f"[SKIP] Task {task_id}: {task_name} | "
+                    f"Saved: {successful_demos} | "
+                    f"Discarded: {failed_demos}"
                 )
+
+                continue
+
+            if saved_files:
+                print(
+                    f"\n[RESUME] Task {task_id}: {task_name} | "
+                    f"{len(saved_files)} demonstrations already saved"
+                )
+            else:
+                print(
+                    f"\n[START] Task {task_id}: {task_name}"
+                )
+
+            # resample_data() must skip valid existing .pt files
+            resample_data(
+                hdf5_path=file_path,
+                task_id=task_id,
+                output_dir=resample_data_dir,
+                task_suite_name=dataset_name
+            )
+
+            processed_tasks += 1
+
+            print(
+                f"[END] Task {task_id}: resampling completed!"
+            )
 
         # ----------------------------------------
         # DATASET REPORT
@@ -173,7 +185,7 @@ if __name__ == "__main__":
         print("\n" + "=" * 60)
         print(f"DATASET COMPLETED: {dataset_name}")
         print(f"Total tasks: {len(files)}")
-        print(f"Newly processed tasks: {processed_tasks}")
+        print(f"Processed / resumed tasks: {processed_tasks}")
         print(f"Already completed tasks: {completed_tasks}")
         print("=" * 60)
 
