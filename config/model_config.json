@@ -1,7 +1,7 @@
 {
     "policy": "transformer",
     "single_frame_encoding": false,
-    "camera_view": "both",
+    "camera_view": "eye_in_hand",
     "aggregation_mode_context": "CMA",
     "aggregation_mode_augmented_context": "GAP",
     "num_frames": 2,
