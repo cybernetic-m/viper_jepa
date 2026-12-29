@@ -1,9 +1,9 @@
 {
     "policy": "transformer",
     "single_frame_encoding": false,
-    "camera_view": "both",
-    "aggregation_mode_context": "LEARNABLE",
-    "aggregation_mode_augmented_context": "LEARNABLE",
+    "camera_view": "eye_in_hand",
+    "aggregation_mode_context": "CMA",
+    "aggregation_mode_augmented_context": "GAP",
     "num_frames": 2,
     "action_chunk_size": 4,
     "max_length": 77,
