@@ -9,7 +9,7 @@ from pathlib import Path
 import random
 
 class PolicyDataset(Dataset):
-    def __init__(self, datasets, task_ids, num_frames, action_chunk_size, full_load_ram=False, single_frame_encoding=False):
+    def __init__(self, datasets, task_ids, num_frames, action_chunk_size, full_load_ram=False, single_frame_encoding=False, multiview=False):
 
         super(PolicyDataset, self).__init__()
 
@@ -20,7 +20,8 @@ class PolicyDataset(Dataset):
         self.num_frames = num_frames
         self.action_chunk_size = action_chunk_size
         self.single_frame_encoding = single_frame_encoding # with this option we duplicate each frame to extract 256 features not for pair of frames but for each frame
-        
+        self.multiview = multiview # with True, we pass both agentview and eye in hand camera views, otherwise only agentiview 
+
         for dataset in self.datasets:
             for task_id in self.task_ids:
                 
@@ -64,7 +65,11 @@ class PolicyDataset(Dataset):
             demo_path = self.file_paths[data_idx]
             demo = torch.load(demo_path, map_location='cpu', weights_only=False)
         
-        frames = demo['frames']        
+        frames = demo['frames']
+
+        if self.multiview:
+            frames_eye_in_hand = demo['frames_eye_in_hand'] 
+
         actions = demo['actions'].float()      
         joint_states = demo['joint_states'].float()
 
@@ -75,16 +80,27 @@ class PolicyDataset(Dataset):
         if self.single_frame_encoding:
             current_frame = frames[current_idx : current_idx + 1]
             vision_input = np.repeat(current_frame, self.num_frames, axis=0)
+            if self.multiview:
+                current_wrist_frame = frames_eye_in_hand[current_idx:current_idx + 1]
+                wrist_input = np.repeat(current_wrist_frame, self.num_frames, axis=0)
+
         elif start_frame_idx >= 0:
             vision_input = frames[start_frame_idx : current_idx + 1]
+            if self.multiview:
+                wrist_input = frames_eye_in_hand[start_frame_idx:current_idx + 1]
         else:
             available_frames = frames[0 : current_idx + 1]
             pad_size = self.num_frames - available_frames.shape[0]
-            
             first_frame = frames[0:1] 
-            
             pad_frames = np.repeat(first_frame, pad_size, axis=0)
             vision_input = np.concatenate([pad_frames, available_frames], axis=0)
+            if self.multiview:
+                available_wrist = frames_eye_in_hand[0:current_idx + 1]
+                first_wrist = frames_eye_in_hand[0:1]
+                pad_wrist = np.repeat(first_wrist, pad_size, axis=0)
+                wrist_input = np.concatenate([pad_wrist, available_wrist], axis=0)
+        if self.multiview:
+            vision_input = np.stack([vision_input, wrist_input], axis=0)
 
         next_idx = current_idx + 1
         if next_idx < total_steps:
@@ -110,9 +126,7 @@ class PolicyDataset(Dataset):
             action_output = last_absolute_action.repeat(self.action_chunk_size, 1)
         
         action_output = action_output[:self.action_chunk_size]
-
         joint_input = joint_states[current_idx]
-        
         text_instruction = demo['text_instruction']
  
         return {

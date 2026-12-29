@@ -1,6 +1,7 @@
 {
     "policy": "transformer",
     "single_frame_encoding": false,
+    "multiview": true,
     "aggregation_mode_context": "LEARNABLE",
     "aggregation_mode_augmented_context": "LEARNABLE",
     "num_frames": 2,

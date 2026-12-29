@@ -33,6 +33,7 @@ class ViperJEPA(nn.Module):
                  pooling_num_layers = 2,
                  pooling_ff_dim = 1536,
                  pooling_transformer_heads = 8,
+                 multiview = False,
                  device="cuda"):
         super(ViperJEPA, self).__init__()
 
@@ -59,6 +60,7 @@ class ViperJEPA(nn.Module):
         self.pooling_ff_dim = pooling_ff_dim
         self.pooling_transformer_heads = pooling_transformer_heads
         self.policy = 'transformer'
+        self.multiview = multiview
 
         self.vision_backbone = VJEPAEncoder(model_path=vjepa_encoder_path, frozen=frozen_backbone, device=device)
         self.language_backbone = CLIPEncoder(model_path=clip_model_path, frozen=frozen_backbone, device=device)
@@ -123,9 +125,29 @@ class ViperJEPA(nn.Module):
 
         #self.apply(self._init_weights)
 
-    def preprocess_frames(self, vision_input):
-        z_frames = self.vision_backbone.preprocess_frames(vision_input)
-        z_obs = self.vision_backbone(z_frames)
+    def preprocess_frames(self, vision_input, multiview=False):
+
+        # SINGLE VIEW (with the agentview camera image originally)
+        if not multiview:
+            z_frames = self.vision_backbone.preprocess_frames(vision_input)
+            z_obs = self.vision_backbone(z_frames)
+        else:
+            agentview_frames = vision_input[:, 0]
+            wrist_frames = vision_input[:, 1]
+
+            # Shared V-JEPA2 encoder
+            z_wrist = self.vision_backbone(
+                self.vision_backbone.preprocess_frames(wrist_frames)
+            )
+
+            z_agent = self.vision_backbone(
+                self.vision_backbone.preprocess_frames(agentview_frames)
+            )
+
+            # Concatenate along visual token dimension
+            # Agentview is LAST to preserve Predictor behavior
+            z_obs = torch.cat([z_wrist, z_agent], dim=1)
+        
         return z_obs
     
     def preprocess_text(self, language_input):
@@ -161,7 +183,7 @@ class ViperJEPA(nn.Module):
         # FEATURE EXTRACTION
         
         with torch.no_grad():
-            z_obs = self.preprocess_frames(vision_input)
+            z_obs = self.preprocess_frames(vision_input, self.multiview)
             z_text, eot_pos = self.preprocess_text(language_input)
         
         B, N, D = z_obs.shape   # B = Batch, N = num of tokens, D = dim of each token
