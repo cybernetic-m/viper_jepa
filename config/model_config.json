@@ -1,8 +1,8 @@
 {
     "policy": "transformer",
-    "single_frame_encoding": true,
-    "aggregation_mode_context": "CMA",
-    "aggregation_mode_augmented_context": "GAP",
+    "single_frame_encoding": false,
+    "aggregation_mode_context": "LEARNABLE",
+    "aggregation_mode_augmented_context": "LEARNABLE",
     "num_frames": 2,
     "action_chunk_size": 4,
     "max_length": 77,
@@ -19,5 +19,9 @@
     "transformer_dropout": 0.1,
     "mlp_hidden_dims": [512, 256, 128],
     "mlp_dropout": 0.1,
-    "refiner_future_source": "predictor"
+    "refiner_future_source": "predictor",
+    "pooling_num_queries": 16,
+    "pooling_num_layers": 2,
+    "pooling_ff_dim": 1536,
+    "pooling_transformer_heads": 8
 }

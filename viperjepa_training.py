@@ -76,6 +76,10 @@ if __name__ == '__main__':
     MLP_HIDDEN_DIMS = model_config['mlp_hidden_dims']
     MLP_DROPOUT = model_config['mlp_dropout']
     REFINER_FUTURE_SOURCE = model_config['refiner_future_source']
+    POOLING_NUM_QUERIES=model_config["pooling_num_queries"]
+    POOLING_NUM_LAYERS=model_config["pooling_num_layers"]
+    POOLING_FF_DIM=model_config["pooling_ff_dim"]
+    POOLING_TRANSFORMER_HEADS=model_config["pooling_transformer_heads"]
 
     print("="*40)
     print(f"✅ Training config created!")
@@ -145,6 +149,10 @@ if __name__ == '__main__':
         aggregation_mode_refiner = AGGREGATION_MODE_REFINER,
         refiner_future_source=REFINER_FUTURE_SOURCE,
         device=device,
+        pooling_num_queries = POOLING_NUM_QUERIES,
+        pooling_num_layers = POOLING_NUM_LAYERS,
+        pooling_ff_dim = POOLING_FF_DIM,
+        pooling_transformer_heads = POOLING_TRANSFORMER_HEADS,
     ).to(device)
 
     model.print_model_info()
