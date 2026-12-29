@@ -75,6 +75,8 @@ class ViperJEPA(nn.Module):
         self.language_proj = nn.Linear(language_dim, embed_dim)
         self.vision_proj = nn.Linear(vision_dim, embed_dim)
 
+        self.camera_embeddings = nn.Parameter(torch.randn(2, embed_dim) * 0.02) if self.camera_view == "both" else None
+
         self.visual_pooling_actor = None
         self.visual_pooling_refiner = None
 
@@ -211,6 +213,13 @@ class ViperJEPA(nn.Module):
 
         # PROJECTION
         z_obs_proj = self.vision_proj(z_obs)
+
+        # CAMERA EMBEDDINGS
+        if self.camera_view == "both":
+            z_wrist_proj = z_obs_proj[:, :256, :] + self.camera_embeddings[0]
+            z_agent_proj = z_obs_proj[:, 256:, :] + self.camera_embeddings[1]
+            z_obs_proj = torch.cat([z_wrist_proj, z_agent_proj], dim=1)
+
         z_text_proj = self.language_proj(eot_embedding).unsqueeze(1)
         z_joint_proj = self.joint_proj(joint_input).unsqueeze(1)
 
@@ -284,6 +293,8 @@ class ViperJEPA(nn.Module):
             print(f"LEARNABLE ACTOR POOLING TRASFORMER:\n{self.visual_pooling_actor.__class__.__name__}\n{self.visual_pooling_actor}")
         if self.visual_pooling_refiner is not None:
             print(f"LEARNABLE REFINER POOLING TRASFORMER:\n{self.visual_pooling_refiner.__class__.__name__}\n{self.visual_pooling_refiner}")
+        if self.camera_view == "both":
+            print(f"LEARNABLE CAMERA EMBEDDINGS:\n{self.camera_embeddings.shape}")
         print(f"PREDICTOR LAYERS:\n{self.predictor.__class__.__name__}\n{self.predictor}")
         print(f"LANGUAGE PROJECTOR LAYERS:\n{self.language_proj}")
         print(f"VISION PROJECTOR LAYERS:\n{self.vision_proj}")
@@ -300,6 +311,7 @@ class ViperJEPA(nn.Module):
             "Predictor (V-JEPA2-AC)": self.predictor,
             "Actor Visual Pooling": self.visual_pooling_actor,
             "Refiner Visual Pooling": self.visual_pooling_refiner,
+            "Camera Embeddings": self.camera_embeddings,
             "Actor": self.actor,
             "Refiner": self.refiner,
             "Actor Head": self.actor_head,
