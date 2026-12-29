@@ -4,6 +4,7 @@ from model.modules.PredictorAC import PredictorAC
 from model.modules.CLIPEncoder import CLIPEncoder
 from model.modules.VJEPAEncoder import VJEPAEncoder
 from model.modules.MLP import MLP
+from model.modules.TransformerPooling import TrasformerPooling
 #from src.models.utils.modules import build_action_block_causal_attention_mask
 
 class ViperJEPA(nn.Module):
@@ -12,12 +13,12 @@ class ViperJEPA(nn.Module):
                  vjepa_predictor_path,
                  clip_model_path,
                  num_frames=2,
-                 action_chunk_size = 10,
+                 action_chunk_size = 4,
                  vision_dim = 1408,
                  language_dim = 768,
                  action_dim = 7,
                  joint_dim = 7, 
-                 embed_dim = 1536,
+                 embed_dim = 768,
                  transformer_layers = 6,
                  transformer_heads = 8,
                  transformer_ff_dim = 2048,
@@ -28,6 +29,10 @@ class ViperJEPA(nn.Module):
                  aggregation_mode_actor = "CMA",
                  aggregation_mode_refiner = "MAX",
                  refiner_future_source = "predictor",
+                 pooling_num_queries = 16,
+                 pooling_num_layers = 2,
+                 pooling_ff_dim = 1536,
+                 pooling_transformer_heads = 8,
                  device="cuda"):
         super(ViperJEPA, self).__init__()
 
@@ -49,8 +54,11 @@ class ViperJEPA(nn.Module):
         self.aggregation_mode_actor = aggregation_mode_actor
         self.aggregation_mode_refiner = aggregation_mode_refiner
         self.refiner_future_source = refiner_future_source
+        self.pooling_num_queries = pooling_num_queries
+        self.pooling_num_layers = pooling_num_layers
+        self.pooling_ff_dim = pooling_ff_dim
+        self.pooling_transformer_heads = pooling_transformer_heads
         self.policy = 'transformer'
-
 
         self.vision_backbone = VJEPAEncoder(model_path=vjepa_encoder_path, frozen=frozen_backbone, device=device)
         self.language_backbone = CLIPEncoder(model_path=clip_model_path, frozen=frozen_backbone, device=device)
@@ -60,6 +68,28 @@ class ViperJEPA(nn.Module):
         self.joint_proj = nn.Linear(joint_dim, embed_dim)
         self.language_proj = nn.Linear(language_dim, embed_dim)
         self.vision_proj = nn.Linear(vision_dim, embed_dim)
+
+        self.visual_pooling_actor = None
+        self.visual_pooling_refiner = None
+
+        if self.aggregation_mode_actor == "LEARNABLE":
+            self.visual_pooling_actor = TrasformerPooling(
+                embed_dim=self.embed_dim,
+                pooling_num_queries=self.pooling_num_queries,
+                pooling_num_heads=self.pooling_transformer_heads,
+                pooling_num_layers=self.pooling_num_layers,
+                pooling_ff_dim=self.pooling_ff_dim,
+                dropout=transformer_dropout
+            )
+        if self.aggregation_mode_refiner == "LEARNABLE":
+            self.visual_pooling_refiner = TrasformerPooling(
+                embed_dim=self.embed_dim,
+                pooling_num_queries=self.pooling_num_queries,
+                pooling_num_heads=self.pooling_transformer_heads,
+                pooling_num_layers=self.pooling_num_layers,
+                pooling_ff_dim=self.pooling_ff_dim,
+                dropout=transformer_dropout
+            )
 
         self.action_token = nn.Parameter(torch.randn(1, self.action_chunk_size, embed_dim))
 
@@ -147,8 +177,11 @@ class ViperJEPA(nn.Module):
         # batching the action token
         action_token = self.action_token.expand(B, -1, -1)
 
-        if self.aggregation_mode_actor == "FULL":
-            z_obs_context = z_obs_proj
+        if self.aggregation_mode_actor == "LEARNABLE":
+            z_obs_context = self.visual_pooling_actor(
+                visual_tokens=z_obs_proj,
+                text_tokens=z_text_proj
+            )
         elif self.aggregation_mode_actor == "CMA":
             # ATTENTION TEXT*PATCHES
             attn_logits = torch.bmm(z_obs_proj, z_text_proj.transpose(1, 2)) 
@@ -175,8 +208,11 @@ class ViperJEPA(nn.Module):
         if self.refiner_future_source == "learnable":
             z_pred_context = self.learnable_future_token.expand(B,-1,-1)
         else:
-            if self.aggregation_mode_refiner == "FULL":
-                z_pred_context = z_pred_proj
+            if self.aggregation_mode_refiner == "LEARNABLE":
+                z_pred_context = self.visual_pooling_refiner(
+                    visual_tokens=z_pred_proj,
+                    text_tokens=z_text_proj
+                )
             elif self.aggregation_mode_refiner == "CMA":
                 # CROSS-MODAL ATTENTION 
                 attn_logits_pred = torch.bmm(z_pred_proj, z_text_proj.transpose(1, 2)) 
@@ -204,6 +240,10 @@ class ViperJEPA(nn.Module):
         print(f"LEARNABLE ACTION TOKEN:\n{self.action_token.shape}")
         if self.learnable_future_token is not None:
             print(f"LEARNABLE FUTURE TOKEN:\n{self.learnable_future_token.shape}")
+        if self.visual_pooling_actor is not None:
+            print(f"LEARNABLE ACTOR POOLING TRASFORMER:\n{self.visual_pooling_actor.__class__.__name__}\n{self.visual_pooling_actor}")
+        if self.visual_pooling_refiner is not None:
+            print(f"LEARNABLE REFINER POOLING TRASFORMER:\n{self.visual_pooling_refiner.__class__.__name__}\n{self.visual_pooling_refiner}")
         print(f"PREDICTOR LAYERS:\n{self.predictor.__class__.__name__}\n{self.predictor}")
         print(f"LANGUAGE PROJECTOR LAYERS:\n{self.language_proj}")
         print(f"VISION PROJECTOR LAYERS:\n{self.vision_proj}")
@@ -218,6 +258,8 @@ class ViperJEPA(nn.Module):
             "Vision Backbone (V-JEPA2)": self.vision_backbone,
             "Language Backbone (CLIP)": self.language_backbone,
             "Predictor (V-JEPA2-AC)": self.predictor,
+            "Actor Visual Pooling": self.visual_pooling_actor,
+            "Refiner Visual Pooling": self.visual_pooling_refiner,
             "Actor": self.actor,
             "Refiner": self.refiner,
             "Actor Head": self.actor_head,
