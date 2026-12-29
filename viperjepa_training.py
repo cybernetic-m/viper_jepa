@@ -80,7 +80,7 @@ if __name__ == '__main__':
     POOLING_NUM_LAYERS=model_config["pooling_num_layers"]
     POOLING_FF_DIM=model_config["pooling_ff_dim"]
     POOLING_TRANSFORMER_HEADS=model_config["pooling_transformer_heads"]
-    MULTIVIEW = model_config["multiview"]
+    CAMERA_VIEW = model_config.get("camera_view", "agentview")
 
     print("="*40)
     print(f"✅ Training config created!")
@@ -95,7 +95,7 @@ if __name__ == '__main__':
     print(f"Policy type: {POLICY}")
     print(f"Precision: {PRECISION}")
     print(f"Refiner Future Source: {REFINER_FUTURE_SOURCE}")
-    print(f"Multiview: {MULTIVIEW}")
+    print(f"Camera View: {CAMERA_VIEW}")
     print("="*40)
 
     dataset = PolicyDataset(datasets=DATASETS,
@@ -104,7 +104,7 @@ if __name__ == '__main__':
                         action_chunk_size=ACTION_CHUNK_SIZE,
                         full_load_ram=True,
                         single_frame_encoding=SINGLE_FRAME_ENCODING,
-                        multiview=MULTIVIEW,
+                        camera_view=CAMERA_VIEW,
                         )
     print("Finish Loading Dataset...")
 
@@ -156,7 +156,7 @@ if __name__ == '__main__':
         pooling_num_layers = POOLING_NUM_LAYERS,
         pooling_ff_dim = POOLING_FF_DIM,
         pooling_transformer_heads = POOLING_TRANSFORMER_HEADS,
-        multiview=MULTIVIEW,
+        camera_view=CAMERA_VIEW,
     ).to(device)
 
     model.print_model_info()

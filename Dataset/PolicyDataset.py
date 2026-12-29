@@ -9,7 +9,7 @@ from pathlib import Path
 import random
 
 class PolicyDataset(Dataset):
-    def __init__(self, datasets, task_ids, num_frames, action_chunk_size, full_load_ram=False, single_frame_encoding=False, multiview=False):
+    def __init__(self, datasets, task_ids, num_frames, action_chunk_size, full_load_ram=False, single_frame_encoding=False, camera_view="agentview"):
 
         super(PolicyDataset, self).__init__()
 
@@ -20,7 +20,10 @@ class PolicyDataset(Dataset):
         self.num_frames = num_frames
         self.action_chunk_size = action_chunk_size
         self.single_frame_encoding = single_frame_encoding # with this option we duplicate each frame to extract 256 features not for pair of frames but for each frame
-        self.multiview = multiview # with True, we pass both agentview and eye in hand camera views, otherwise only agentiview 
+        if camera_view not in ("agentview", "eye_in_hand", "both"):
+            raise ValueError(f"Invalid camera view: {camera_view}")
+
+        self.camera_view = camera_view
 
         for dataset in self.datasets:
             for task_id in self.task_ids:
@@ -72,10 +75,13 @@ class PolicyDataset(Dataset):
             demo_path = self.file_paths[data_idx]
             demo = torch.load(demo_path, map_location='cpu', weights_only=False)
         
-        frames = demo['frames']
+        if self.camera_view == "eye_in_hand":
+            frames = demo["frames_eye_in_hand"]
+        else:
+            frames = demo["frames"]
 
-        if self.multiview:
-            frames_eye_in_hand = demo['frames_eye_in_hand'] 
+        if self.camera_view == "both":
+            frames_eye_in_hand = demo["frames_eye_in_hand"]
 
         actions = demo['actions'].float()      
         joint_states = demo['joint_states'].float()
@@ -87,13 +93,13 @@ class PolicyDataset(Dataset):
         if self.single_frame_encoding:
             current_frame = frames[current_idx : current_idx + 1]
             vision_input = np.repeat(current_frame, self.num_frames, axis=0)
-            if self.multiview:
+            if self.camera_view=="both":
                 current_wrist_frame = frames_eye_in_hand[current_idx:current_idx + 1]
                 wrist_input = np.repeat(current_wrist_frame, self.num_frames, axis=0)
 
         elif start_frame_idx >= 0:
             vision_input = frames[start_frame_idx : current_idx + 1]
-            if self.multiview:
+            if self.camera_view=="both":
                 wrist_input = frames_eye_in_hand[start_frame_idx:current_idx + 1]
         else:
             available_frames = frames[0 : current_idx + 1]
@@ -101,12 +107,12 @@ class PolicyDataset(Dataset):
             first_frame = frames[0:1] 
             pad_frames = np.repeat(first_frame, pad_size, axis=0)
             vision_input = np.concatenate([pad_frames, available_frames], axis=0)
-            if self.multiview:
+            if self.camera_view=="both":
                 available_wrist = frames_eye_in_hand[0:current_idx + 1]
                 first_wrist = frames_eye_in_hand[0:1]
                 pad_wrist = np.repeat(first_wrist, pad_size, axis=0)
                 wrist_input = np.concatenate([pad_wrist, available_wrist], axis=0)
-        if self.multiview:
+        if self.camera_view=="both":
             vision_input = np.stack([vision_input, wrist_input], axis=0)
 
         next_idx = current_idx + 1
