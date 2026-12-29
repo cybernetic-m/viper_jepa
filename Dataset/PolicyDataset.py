@@ -44,10 +44,17 @@ class PolicyDataset(Dataset):
             if self.full_load_ram:
                 self.loaded_demos.append(data)
 
-            steps = data['frames'].shape[0]
+            #steps = data['frames'].shape[0]
             
-            for start_idx in range(0, steps):
-                self.window_indices.append((data_idx,start_idx))
+            #for start_idx in range(0, steps):
+            #    self.window_indices.append((data_idx,start_idx))
+            
+            # NEW WINDOW INDICES BASED ON ACTIONS AVAILABLE
+            num_actions = data['actions'].shape[0]
+            valid_windows = max(0, num_actions - self.action_chunk_size + 1)
+
+            for start_idx in range(valid_windows):
+                self.window_indices.append((data_idx, start_idx))
 
         self.window_indices.sort()
             
@@ -111,6 +118,8 @@ class PolicyDataset(Dataset):
         vision_input = torch.from_numpy(vision_input).byte().clone()
         vision_target = torch.from_numpy(vision_target).byte().clone()
 
+        '''
+        # OLD
         available_actions = actions[current_idx : current_idx + self.action_chunk_size]
         num_extracted = available_actions.shape[0]
 
@@ -126,6 +135,9 @@ class PolicyDataset(Dataset):
             action_output = last_absolute_action.repeat(self.action_chunk_size, 1)
         
         action_output = action_output[:self.action_chunk_size]
+        '''
+        # NEW ACTION OUTPUT BASED ON WINDOW INDICES ON ACTIONS AVAILABLE
+        action_output = actions[current_idx:current_idx + self.action_chunk_size] 
         joint_input = joint_states[current_idx]
         text_instruction = demo['text_instruction']
  
